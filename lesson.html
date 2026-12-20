@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Station nightclub fire: egress and design choices</title>
+<meta name="claude:search" content="A class lesson on The Station nightclub fire of 2003 for a building forensics course. It covers what happened from the NIST investigation, a code and hydraulic hand calculation of the exits, how egress models work, activities with an in-browser crowd simulator and floor plan editor, the code changes that followed, and a forensic memo assignment with a rubric.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+.lesson>*{max-width:900px}
+.lesson h2{margin-top:8px}
+.lesson h3{font-size:19px;margin:22px 0 8px}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0 18px}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{font-weight:700;background:var(--panel)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.blank{display:inline-block;min-width:4.5em;border-bottom:1px solid var(--mute)}
+.part{border-left:6px solid var(--fire);padding-left:14px;margin:30px 0 8px}
+.part.hands{border-left-color:var(--go)}
+.tag{display:inline-block;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mute);margin-bottom:2px}
+.box{background:var(--panel);border-radius:6px;padding:14px 16px;margin:12px 0}
+.box p:last-child,.box ol:last-child,.box ul:last-child{margin-bottom:0}
+.wide{overflow-x:auto}
+@media print{.nav,header.band{border:0}.part{break-inside:avoid}a{text-decoration:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<nav class="nav" aria-label="Pages"><a href="index.html">Simulator</a><a href="lesson.html" aria-current="page">Lesson</a><a href="editor.html">Your own floor plan</a></nav>
+<h1>The Station nightclub fire: egress and design choices</h1>
+<p class="lede">AE 537 Building Forensics. On February 20, 2003, 100 people died in a fire at The Station nightclub in West Warwick, Rhode Island. This class follows how NIST reconstructed the evacuation and checks the exits by hand and with a crowd model. Then we ask which design and code choices would have changed the outcome.</p>
+</div></header>
+
+<main class="band" style="padding-top:8px"><div class="wrap lesson">
+
+<div class="box">
+<p><b>Before class.</b> Read the executive summary of the NIST report, pages xvii to xxiv of <a href="https://nvlpubs.nist.gov/nistpubs/Legacy/NCSTAR/ncstar2v1.pdf">NIST NCSTAR 2, Vol. 1</a> (Grosshandler et al. 2005). Bring a laptop with a current browser. The simulator and the floor plan editor run in the browser, with nothing to install.</p>
+<p><b>By the end of class</b> you should be able to work out the code egress capacity and a hydraulic flow time for a building by hand. You should also be able to explain what an egress model assumes and where it parts from what people do in a fire, and to argue for or against a design change with runs over several seeds.</p>
+</div>
+
+<h2>Plan for the class</h2>
+<div class="wide"><table>
+<thead><tr><th>Time</th><th>Part</th><th>What we do</th></tr></thead>
+<tbody>
+<tr><td>1:25</td><td>1. What happened</td><td>Timeline, evidence, and how NIST worked without physical evidence</td></tr>
+<tr><td>1:40</td><td>2. Hands-on</td><td>Code capacity and a hydraulic flow time by hand</td></tr>
+<tr><td>2:00</td><td>3. How egress models work</td><td>Hydraulic and agent models, and what this simulator assumes</td></tr>
+<tr><td>2:10</td><td>4. Hands-on</td><td>The simulator against NIST's runs, scenarios, seeds and door swing</td></tr>
+<tr><td>2:35</td><td>5. Design choices</td><td>What the codes required, what changed after the fire, and what didn't</td></tr>
+<tr><td>2:45</td><td>6. Hands-on</td><td>Test a design change in the floor plan editor</td></tr>
+<tr><td>3:10</td><td>Wrap-up</td><td>What you'd put in the memo</td></tr>
+</tbody></table></div>
+
+<section class="part" id="p1">
+<span class="tag">Theory · 15 min</span>
+<h2>1. What happened</h2>
+<p>The Station was a single-story wood frame building of about 412 m² (4,484 ft²). The main entrance on the north side had double doors that led into a short vestibule, and a single 0.91 m (36 in) door led from the vestibule into the club. There were also exit doors beside the band's platform on the west end and at the side of the main bar on the east end, and a kitchen door that patrons weren't meant to use. Windows lined the north wall on both sides of the entrance. News reports put 440 to 458 people inside.</p>
+<p>Pyrotechnic devices set off at the start of the band's set lit the non-fire-retarded polyurethane foam that lined the walls and ceiling around the platform. Flames crossed the ceiling above the platform in about half a minute, and the fire then spread over the dance floor and into the wood paneling and structure, which held more than 95% of the fuel. One hundred people died and more than 200 may have been injured.</p>
+
+<h3>Timeline</h3>
+<p>Times are from ignition, from NIST's analysis of a local TV crew's video (Tables 2-1 and 2-2 of the report, within a few seconds).</p>
+<div class="wide"><table>
+<thead><tr><th class="n">Time</th><th>Event</th></tr></thead>
+<tbody>
+<tr><td class="n">−0:08</td><td>Pyrotechnic display starts</td></tr>
+<tr><td class="n">0:00</td><td>First flames on the upper wall, left of the platform</td></tr>
+<tr><td class="n">0:11</td><td>Band members notice the flames</td></tr>
+<tr><td class="n">0:24</td><td>First patrons recognize the danger</td></tr>
+<tr><td class="n">0:30</td><td>Band stops playing and most of the crowd starts to leave</td></tr>
+<tr><td class="n">0:41</td><td>Fire alarm sounds and strobes flash</td></tr>
+<tr><td class="n">1:06</td><td>Smoke in the front vestibule</td></tr>
+<tr><td class="n">1:26</td><td>Smoke and flames at the platform exit</td></tr>
+<tr><td class="n">about 1:30</td><td>Conditions in the main room are lethal for anyone standing (NIST's tests and models)</td></tr>
+<tr><td class="n">1:42</td><td>People piled up in the front doorway, smoke pouring out above them</td></tr>
+<tr><td class="n">4:08</td><td>People still being helped out through the main bar windows</td></tr>
+<tr><td class="n">5:21</td><td>Fire department on scene</td></tr>
+</tbody></table></div>
+<p>Between 56% and 66% of the people inside tried to leave the way they came in, through the front entrance. Before a minute and a half had passed, a crush in the vestibule had almost stopped the flow there, and many people were stuck lying in the exterior double doors. The windows of the main bar room and the sunroom became the way out for many, and by the reports they carried more than a third of the people who survived.</p>
+
+<h3>How NIST knew</h3>
+<p>NIST could not examine any physical evidence from the site because of the criminal investigation and lawsuits. The team worked instead from the video, photographs, 911 and radio recordings, witness accounts, inspection records and code documents. They rebuilt the platform area at full scale in the NIST fire lab with foam they bought and modeled the fire in the whole club by computer. They also ran two egress models, Simulex and buildingEXODUS. Keep this in mind when you write your memo. Much of what we know about this fire comes from reconstruction and models checked against video, which is how much forensic work has to be done.</p>
+<p>NIST named three direct causes of the loss of life. These were the hazardous mix of building contents, no way to suppress the fire early (there were no sprinklers), and exits that couldn't move everyone out in the time the fire allowed. Today is about the third.</p>
+</section>
+
+<section class="part hands" id="p2">
+<span class="tag">Hands-on · 20 min</span>
+<h2>2. The exits by hand</h2>
+<p>Work in pairs. You'll need the plan on the <a href="index.html">simulator page</a> and these numbers from Table 7-6 of the report.</p>
+
+<h3>a. Code capacity</h3>
+<p>The 2003 IBC and NFPA 5000 give each egress element a capacity of its clear width divided by a factor, 5.1 mm (0.2 in) per person for doors and level components and 7.6 mm (0.3 in) per person for stairs, without sprinklers. The capacity of an exit path is set by its narrowest element, and the kitchen doesn't count because patrons may not exit through a kitchen.</p>
+<div class="wide"><table>
+<thead><tr><th>Exit</th><th>Element</th><th class="n">Clear width</th><th class="n">Capacity</th><th>Limiting?</th></tr></thead>
+<tbody>
+<tr><td rowspan="3">1, main entrance</td><td>Front double doors</td><td class="n">1,727 mm (68 in)</td><td class="n"><span class="blank"></span></td><td><span class="blank"></span></td></tr>
+<tr><td>Interior door</td><td class="n">914 mm (36 in)</td><td class="n"><span class="blank"></span></td><td><span class="blank"></span></td></tr>
+<tr><td>Stairs (4 risers)</td><td class="n">2,438 mm (96 in)</td><td class="n"><span class="blank"></span></td><td><span class="blank"></span></td></tr>
+<tr><td rowspan="2">2, main bar</td><td>Side door</td><td class="n">914 mm (36 in)</td><td class="n"><span class="blank"></span></td><td><span class="blank"></span></td></tr>
+<tr><td>Stairs (4 risers)</td><td class="n">914 mm (36 in)</td><td class="n"><span class="blank"></span></td><td><span class="blank"></span></td></tr>
+<tr><td rowspan="2">4, platform</td><td>Side door</td><td class="n">914 mm (36 in)</td><td class="n"><span class="blank"></span></td><td><span class="blank"></span></td></tr>
+<tr><td>Stairs (4 risers)</td><td class="n">914 mm (36 in)</td><td class="n"><span class="blank"></span></td><td><span class="blank"></span></td></tr>
+<tr><td colspan="3"><b>Egress-limited occupant load</b></td><td class="n"><span class="blank"></span></td><td></td></tr>
+</tbody></table></div>
+<p>Compare your total with the 440 to 458 people reported inside. Which element limits each exit? The simulator models doors only, with no stairs. Which of its exits does that make look better than they were?</p>
+
+<h3>b. Hydraulic flow time</h3>
+<p>Code capacity counts people. It doesn't say how long they take. The hydraulic method in the SFPE Handbook gives a time. Subtract a boundary layer of 150 mm from each side of a door to get its effective width, and take a maximum specific flow of 1.3 people per second per meter of effective width. The flow time for a group is the number of people divided by the flow.</p>
+<div class="wide"><table>
+<thead><tr><th>Case</th><th class="n">People at the interior door</th><th class="n">Effective width</th><th class="n">Flow, people/s</th><th class="n">Flow time</th></tr></thead>
+<tbody>
+<tr><td>60% of 440 head for the front</td><td class="n">264</td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td></tr>
+<tr><td>Interior door widened to 1.73 m, like the double doors</td><td class="n">264</td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td></tr>
+</tbody></table></div>
+<p>Add about 30 s of pre-movement, since most people started moving around the time the band stopped. How does your time compare with the 90 s NIST gives for tenable conditions? Keep these numbers. In part 4 you'll check them against the simulator's SFPE mode and its crowd model.</p>
+</section>
+
+<section class="part" id="p3">
+<span class="tag">Theory · 10 min</span>
+<h2>3. How egress models work</h2>
+<p><b>Hydraulic models</b> treat the crowd as a fluid. Speed depends on the density in each room, and each door passes no more than its specific flow times its effective width. This is the method in the SFPE Handbook, and Pathfinder's SFPE mode runs it on a floor plan. It is quick and easy to check by hand, and it is what codes are written around.</p>
+<p><b>Agent models</b> move each person on their own. The simulator here uses a social force model, where every person walks toward their chosen exit at their own free speed and is pushed by the people and walls around them. Simulex, buildingEXODUS and Pathfinder's steering mode also move people one at a time, each by its own rules. Agent models show queues forming, arching at doors and differences between people. In exchange they depend on more parameters and give a spread of results from one run to the next, so you need several runs (seeds) to say anything.</p>
+<p>Every model also needs three things you choose. These are where people start and how many there are, when each one starts moving (pre-movement), and which exit each one picks. At The Station the third mattered most, because most people went for the front entrance whether or not it was closest. NIST's own runs sent everyone to their nearest exit with no pre-movement, so they show a best case.</p>
+<p>The simulator matches NIST's baseline closely (180 to 192 s against NIST's 188 to 202 s for 420 people). It has no smoke, heat, toxic gas, crush, falling or windows. Its own choices, such as a 0.8 m/s minimum walking speed, a small nudge for anyone stuck in a jam and the rules for doors that swing in, are listed on the <a href="index.html">simulator page</a>. A model that agrees with another model on a baseline has been checked, but that does not mean it has been validated against a real fire.</p>
+</section>
+
+<section class="part hands" id="p4">
+<span class="tag">Hands-on · 25 min</span>
+<h2>4. The simulator</h2>
+<p>Open the <a href="index.html">simulator</a>. Set the speed to "as fast as possible" for most runs and watch at least one run in real time or 5×. Each finished run is added to "Your runs" at the bottom of the page.</p>
+
+<h3>a. Against NIST's runs</h3>
+<p>NIST ran 420 people with no pre-movement, all going to their nearest exit (Table 6-2 of the report). In scenario 2*, fire makes the platform exit impassable at 30 s. Scenario 2 also closes the front entrance at 90 s and counts everyone then in the vestibule as trapped. Press <b>Run 5 seeds</b> on each NIST preset and fill in the last two columns.</p>
+<div class="wide"><table>
+<thead><tr><th>Scenario</th><th>Model</th><th class="n">Everyone out</th><th class="n">Front</th><th class="n">Platform</th><th class="n">Bar</th><th class="n">Inside at 90 s</th></tr></thead>
+<tbody>
+<tr><td rowspan="3">1 (check)</td><td>Simulex</td><td class="n">188 s</td><td class="n">213</td><td class="n">184</td><td class="n">20</td><td class="n">166</td></tr>
+<tr><td>buildingEXODUS</td><td class="n">202 s</td><td class="n">214</td><td class="n">180</td><td class="n">22</td><td class="n">208</td></tr>
+<tr><td>This simulator</td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td></tr>
+<tr><td rowspan="3">2*</td><td>Simulex</td><td class="n">308 s</td><td class="n">356</td><td class="n">39</td><td class="n">22</td><td class="n">256</td></tr>
+<tr><td>buildingEXODUS</td><td class="n">341 s</td><td class="n">364</td><td class="n">32</td><td class="n">20</td><td class="n">274</td></tr>
+<tr><td>This simulator</td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td></tr>
+<tr><td rowspan="2">2</td><td>buildingEXODUS</td><td class="n">330 s</td><td class="n">91</td><td class="n">32</td><td class="n">273</td><td class="n">271</td></tr>
+<tr><td>This simulator</td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td></tr>
+</tbody></table></div>
+<p>NIST's kitchen column is left out (3 or 4 people in each run), and scenario 2 left 21 people trapped in the vestibule. Where does this simulator differ most from NIST's, and what in the two models could explain it?</p>
+
+<h3>b. What happened, and what would have helped</h3>
+<ol>
+<li>Run scenarios 1 and 2. Scenario 2 sends 60% of the crowd to the front entrance and adds 20 to 40 s of pre-movement. How much does that cost in the time until everyone is out, and in the number still inside at 90 s?</li>
+<li>Run scenario 3, which widens the interior door to 1.70 m. How many more people are out by 90 s? Compare with your hand calculation from part 2b.</li>
+<li>Switch the model to SFPE hydraulic and rerun scenario 2. Is it closer to your hand calculation or to the crowd model? Why might the two models disagree at a single narrow door?</li>
+<li>Drop the crowd to the code limit of 420, then to 300. Does anyone still need more than 90 s?</li>
+</ol>
+
+<h3>c. How sure are you?</h3>
+<p>Press <b>Run 5 seeds</b> on scenario 2, then on scenario 3. The bars show the range. Is the difference between the two designs bigger than the spread within each? How many seeds would you want before you'd put a number in a report?</p>
+
+<h3>d. Doors that swing in</h3>
+<p>Every leaf at The Station swung out, the way people leave, except the inner of the two doors at the platform exit, which swung into the club and had a plain knob (Sections 6.4.8 and 7.3.10 of the report). Two fire inspections had flagged it. Tick "Platform door swings in" and run scenario 1 with a few seeds. Then try "Interior door swings in" with scenario 2. Why does the door sometimes cost nothing and sometimes a minute or more? Compare the time until everyone is out with the number still inside at 90 s, and say which one matters for life safety. NIST found that the platform door's swing didn't delay anyone on the night, because the fire blocked that exit within about 85 s. Is that a reason to leave it out of a code analysis?</p>
+</section>
+
+<section class="part" id="p5">
+<span class="tag">Theory · 10 min</span>
+<h2>5. Design choices</h2>
+<p>NIST compared The Station with the 2003 model codes, though the building was governed by state and local codes and, as an existing building, wasn't required to meet the new-construction rules. Under the 2003 codes a building like it would have needed sprinklers if newly built. Its egress-limited occupant load would have been about 420, and doors serving more than 50 people had to swing in the direction of egress (IBC §1008.1.2, NFPA 5000 §11.2.1.4.2).</p>
+
+<h3>What changed after the fire</h3>
+<ul>
+<li><b>NFPA (July 2003).</b> Tentative Interim Amendments to NFPA 101 and NFPA 5000 required sprinklers in new nightclubs and in existing ones with more than 100 occupants, trained crowd managers in assembly occupancies, a life safety evaluation for festival seating over 250, and egress inspection and record keeping by owners.</li>
+<li><b>Rhode Island.</b> The Comprehensive Fire Safety Act of 2003 adopted NFPA 1 and NFPA 101 with those amendments and removed the grandfather clause for existing buildings. Places of assembly over 300 had to be sprinklered by July 1, 2005, and those of 151 to 300 by July 1, 2006.</li>
+<li><b>ICC.</b> A proposal to make foam plastics with textile or vinyl facing pass a flame spread test was approved. The proposals to raise the main entrance capacity to 67% or 75% of the occupant load, to raise the area per occupant from 5 to 7 ft², and to end the trade-off between sprinklers and egress width were all disapproved, mainly for lack of technical justification.</li>
+</ul>
+
+<h3>NIST's egress recommendations</h3>
+<p>Recommendation 5 asks the model codes to raise the factor of safety for nightclub occupancy. It proposes 90 s as the maximum permitted evacuation time for nightclubs similar to or smaller than The Station (5a), sizing exits on the assumption that one of them, including the main entrance, can't be used (5b), and making a single clear main entrance able to take two-thirds of the occupant load (5c). It also asks for staff training and evacuation plans where a club can't be emptied in 90 s, and for better ways to find exits once smoke hides the signs.</p>
+<p>Notice the gap between the two lists. NIST recommended a bigger main entrance, and the ICC turned down the same change because nobody had shown the evidence for it. Evidence of that kind is what a forensic engineer with a model and a plan can produce, and it is what your memo is for.</p>
+</section>
+
+<section class="part hands" id="p6">
+<span class="tag">Hands-on · 25 min</span>
+<h2>6. Test a design change</h2>
+<p>Open the <a href="editor.html">floor plan editor</a> and pick one of these.</p>
+<ol>
+<li><b>Redesign The Station.</b> Press "Example: The Station" to load The Station as traced walls, doors and exits. Make one change that answers NIST's Recommendation 5, such as a main entrance sized for two-thirds of the crowd, a wider interior door, or a new exit. Then test it against 5b by deleting one exit at a time. Does your design still get everyone out in 90 s with the main entrance gone?</li>
+<li><b>A building you know.</b> Find the plan of an assembly space on campus or in your hometown, such as a lecture hall, gym, church or restaurant. Upload it, set the scale, trace it and set densities from the occupant load factors. Would it pass 5a and 5b? What would you change?</li>
+</ol>
+<p>Set "People inside" to 440 when you work on The Station, and "Head for the main entrance" to 60% to match the night. Run at least five seeds of each design you compare. Save your plan file and download your runs as a CSV before you leave.</p>
+</section>
+
+<section class="part" id="memo">
+<span class="tag">Assignment</span>
+<h2>Forensic memo</h2>
+<p>Write a memo of one to two pages, plus figures and tables, to the code committee that turned down the larger main entrance. Write it as a forensic engineer who has modeled The Station or your own building. The due date is on Canvas.</p>
+<ul>
+<li>State the question you looked at and why it matters for The Station or for buildings like it.</li>
+<li>Describe what you modeled, with enough detail that someone else could repeat it. That means the plan, the crowd, pre-movement, exit choice, model and number of seeds.</li>
+<li>Give your results with their ranges over seeds, in one table and one figure.</li>
+<li>Say what drove the outcome and recommend one design or code change, defended with your runs.</li>
+<li>Say what your model leaves out and how that could change your conclusion.</li>
+</ul>
+<p>Hand in the memo as a PDF with your plan file (.json) and your runs (.csv).</p>
+<div class="wide"><table>
+<thead><tr><th>Criterion</th><th>Strong</th><th>Adequate</th><th>Weak</th></tr></thead>
+<tbody>
+<tr><td>Question and context (20%)</td><td>A focused question tied to the NIST findings and a real code provision</td><td>A clear question with a loose link to the case</td><td>No clear question</td></tr>
+<tr><td>Method (25%)</td><td>Repeatable, with every input stated and justified from the report or the code</td><td>Main inputs given, some unjustified</td><td>Can't be repeated from the memo</td></tr>
+<tr><td>Results (25%)</td><td>Ranges over seeds in a clear table and figure, checked against the hand calculation</td><td>Single runs or a figure without ranges</td><td>Numbers without context</td></tr>
+<tr><td>Recommendation and limits (30%)</td><td>A change defended with the runs and an honest account of what the model leaves out</td><td>A reasonable change, with limits listed but not weighed</td><td>A recommendation the runs don't support</td></tr>
+</tbody></table></div>
+</section>
+
+<section class="part" id="sources">
+<h2>Sources</h2>
+<ul>
+<li>Grosshandler, W., Bryner, N., Madrzykowski, D. and Kuntz, K. (2005). <a href="https://nvlpubs.nist.gov/nistpubs/Legacy/NCSTAR/ncstar2v1.pdf">Report of the Technical Investigation of The Station Nightclub Fire</a>. NIST NCSTAR 2, Vol. 1. The timeline is from Tables 2-1 and 2-2, the exits and code analysis from Chapter 7 and Table 7-6, the egress runs from Table 6-2, and the recommendations and code actions from Chapter 8.</li>
+<li><a href="https://www.nist.gov/disaster-failure-studies/station-nightclub-fire-2003">NIST's page on The Station investigation</a>, with Volume 2 (the appendices) and the videos of NIST's fire tests.</li>
+<li>SFPE Handbook of Fire Protection Engineering, the chapter on the hydraulic method for egress calculations (boundary layers and specific flow).</li>
+</ul>
+</section>
+
+</div></main>
+</body>
+</html>

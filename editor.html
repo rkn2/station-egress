@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Egress on your own floor plan</title>
+<meta name="claude:search" content="Trace a floor plan over an uploaded image, set its scale, draw walls, doors, exits, obstacles and where people start, then run the same crowd evacuation model used for The Station nightclub simulator. Plans save as JSON files to share or hand in.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+.ed{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+@media(max-width:900px){.ed{grid-template-columns:minmax(0,1fr)}}
+#cv{height:min(72vh,760px);background:var(--panel);border-radius:6px;touch-action:none;cursor:crosshair}
+#cv.pan{cursor:grab}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.tools button{min-height:40px;font-size:14px;text-align:left}
+.tools button kbd{float:right;color:var(--mute);font:12px/1.9 ui-monospace,monospace}
+.hint{font-size:14px;color:var(--mute);min-height:2.8em;margin:8px 0 0}
+.msgs{display:flex;flex-direction:column;gap:6px;font-size:14px}
+.msgs p{margin:0;padding:6px 8px;border-left:4px solid var(--fire);background:var(--panel)}
+.msgs p.warn{border-left-color:var(--slow)}
+.msgs p.ok{border-left-color:var(--go)}
+.props label{display:block;font-size:14px;margin:6px 0 2px}
+.props input[type=text],.props input[type=number]{width:100%}
+.mode{display:flex;gap:8px;margin-bottom:10px}
+.hidden{display:none!important}
+input[type=text]{font:inherit;font-size:16px;min-height:40px;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.file{display:inline-flex;align-items:center}
+.file input{position:absolute;width:1px;height:1px;opacity:0}
+.file span{display:inline-block;padding:8px 12px;min-height:40px;border:1px solid var(--line);border-radius:6px;cursor:pointer;font-size:15px}
+.file input:focus-visible+span{outline:3px solid var(--fire);outline-offset:2px}
+#chart2{height:160px;margin-top:10px}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<nav class="nav" aria-label="Pages"><a href="index.html">Simulator</a><a href="lesson.html">Lesson</a><a href="editor.html" aria-current="page">Your own floor plan</a></nav>
+<h1>Egress on your own floor plan</h1>
+<p class="lede">Upload a plan, set its scale, trace the walls, doors and exits, and mark where people stand. Then run the same crowd model as The Station simulator. Save your plan as a file to hand in or to keep working later.</p>
+</div></header>
+
+<section class="band" style="padding-top:8px"><div class="wrap ed">
+<div>
+  <div class="mode" role="group" aria-label="Mode">
+    <button id="mDraw" aria-pressed="true">1. Draw the plan</button>
+    <button id="mRun" aria-pressed="false">2. Run it</button>
+  </div>
+  <canvas id="cv" aria-label="Floor plan drawing area"></canvas>
+  <p class="hint" id="hint" aria-live="polite"></p>
+  <div id="runbar" class="hidden">
+    <div class="bar">
+      <div class="stat"><span class="big" id="clock">0 s</span><span class="lab">since the alarm</span></div>
+      <div class="stat"><span class="big" id="inside">0</span><span class="lab">still inside</span></div>
+      <div class="stat"><span class="big" id="atA">–</span><span class="lab" id="atAlab">inside at 90 s</span></div>
+      <div class="key"><span><i style="background:var(--wait)"></i>not moving yet</span><span><i style="background:var(--go)"></i>walking</span><span><i style="background:var(--slow)"></i>slow</span><span><i style="background:var(--stop)"></i>nearly stopped</span></div>
+    </div>
+    <canvas id="chart2" aria-label="People still inside over time"></canvas>
+    <div class="controls" style="margin-top:12px">
+      <button class="main" id="play">Run</button>
+      <button id="reset">Start over</button>
+      <label class="lab" for="speed">Speed</label>
+      <select id="speed"><option value="1">real time</option><option value="5">5×</option><option value="20" selected>20×</option><option value="0">as fast as possible</option></select>
+      <button id="seeds">Run 5 seeds</button>
+    </div>
+    <div id="busy" aria-live="polite"></div>
+  </div>
+</div>
+
+<aside>
+  <fieldset id="drawPanel"><legend>Tools</legend>
+    <div class="tools" id="tools">
+      <button data-tool="select">Select, move view <kbd>V</kbd></button>
+      <button data-tool="scale">Set scale <kbd>S</kbd></button>
+      <button data-tool="wall">Wall <kbd>W</kbd></button>
+      <button data-tool="door">Door <kbd>D</kbd></button>
+      <button data-tool="exit">Exit <kbd>E</kbd></button>
+      <button data-tool="obst">Obstacle <kbd>O</kbd></button>
+      <button data-tool="zone">People <kbd>P</kbd></button>
+      <button id="fit">Fit to view <kbd>F</kbd></button>
+    </div>
+    <div class="props" id="props"></div>
+    <div class="controls" style="margin-top:10px"><button id="undo">Undo</button><button id="del">Delete selected</button></div>
+  </fieldset>
+
+  <fieldset id="filePanel"><legend>Plan</legend>
+    <label class="lab" for="pname">Name</label>
+    <input type="text" id="pname" style="width:100%">
+    <div class="row" style="margin-top:8px"><label for="wt">Wall thickness</label><output id="wt_o"></output><input type="range" id="wt" min="0.2" max="0.6" step="0.05"></div>
+    <div class="controls">
+      <label class="file"><input type="file" id="img" accept="image/png,image/jpeg,image/webp"><span>Upload plan image</span></label>
+      <label class="file"><input type="file" id="load" accept=".json,application/json"><span>Open plan file</span></label>
+      <button id="save">Save plan file</button>
+      <button id="example">Example: The Station</button>
+      <button id="blank">New blank plan</button>
+    </div>
+    <div class="row" style="margin-top:8px"><label for="op">Image strength</label><output id="op_o"></output><input type="range" id="op" min="0" max="100" step="5" value="45"></div>
+    <p class="note">PDF plans: take a screenshot of the page and upload the image. The image stays on your computer. It is not saved in the plan file.</p>
+  </fieldset>
+
+  <fieldset id="runPanel" class="hidden"><legend>Run settings</legend>
+    <p class="note" id="crowd"></p>
+    <div class="row"><label for="npeople">People inside</label><input type="number" id="npeople" min="1" max="1500" step="1" style="width:6.5em"><small>Starts at the number your densities give. Change it to fill the building to a known count, and the people are spread over your areas in proportion to their densities.</small></div>
+    <div class="row" id="frontRow"><label for="front">Head for the main entrance</label><output id="front_o"></output><input type="range" id="front" min="0" max="100" step="5" value="0"><small>The share of people who go back the way they came in, even when another exit is closer. NIST found 56% to 66% did at The Station.</small></div>
+    <div class="row"><label for="pre">Pre-movement, up to</label><output id="pre_o"></output><input type="range" id="pre" min="0" max="180" step="5" value="40"><small>Each person starts moving at a random time between <output id="pmin_o"></output> and this.</small></div>
+    <div class="row"><label for="pmin">Pre-movement, at least</label><output id="pmin_o2"></output><input type="range" id="pmin" min="0" max="180" step="5" value="20"></div>
+    <div class="row"><label for="aset">Time available (ASET)</label><output id="aset_o"></output><input type="range" id="aset" min="30" max="600" step="10" value="90"><small>The red line on the chart and in the results. NIST used 90 s for The Station.</small></div>
+    <div class="row" style="margin-top:6px"><label for="model">Movement model</label><span></span>
+      <select id="model" style="grid-column:1/-1"><option value="social">Crowd forces (people push and are pushed)</option><option value="sfpe">SFPE hydraulic (as Pathfinder's SFPE mode)</option></select></div>
+    <div class="row"><label for="seed">Random seed</label><input type="number" id="seed" min="1" max="999" step="1" value="1" style="width:6em"></div>
+    <div class="msgs" id="msgs"></div>
+  </fieldset>
+</aside>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+<h2>Your runs</h2>
+<p class="note">Each finished run of a plan is added here. The bar is the time until everyone is out, and the red line marks the time available.</p>
+<div id="results"></div>
+<div class="controls" style="margin-top:10px"><button id="clear">Clear the list</button><button id="csv">Download runs (CSV)</button></div>
+</div></section>
+
+<section class="band"><div class="wrap cols">
+<div>
+<h2>How to trace a plan</h2>
+<ol>
+<li>Upload an image of the plan. A screenshot of a PDF page works.</li>
+<li>Pick <b>Set scale</b> and click both ends of a dimension you know, such as a dimension string or a door. Type its length in meters.</li>
+<li>Pick <b>Wall</b> and click along the walls. Each click adds a corner, and a double click or Enter ends the wall. Lines snap to horizontal and vertical and to the ends of other walls. Hold Alt to draw at any angle. Draw the outside walls as one closed loop.</li>
+<li>Pick <b>Door</b> and click both sides of each opening between rooms. The door lands on the nearest wall.</li>
+<li>Pick <b>Exit</b> and click both sides of each door to the outside. Select an exit to name it, mark the main entrance or make it swing in.</li>
+<li>Pick <b>Obstacle</b> for anything people can't walk through, such as a bar, a stage or fixed seating. Click its corners and close it on the first point.</li>
+<li>Pick <b>People</b> and outline each area where people stand when the alarm sounds. Select an area to set its density.</li>
+<li>Press <b>2. Run it</b>. If something stops the run, a red circle on the plan shows where.</li>
+</ol>
+</div>
+<div>
+<h2>Densities and limits</h2>
+<p>Occupant load factors are a starting point for density. IBC Table 1004.5 gives 5 ft² (0.46 m²) per person for standing space, which is about 2.2 people/m². Chairs without tables (concentrated) get 7 ft² (0.65 m²) net, about 1.5 people/m². Tables and chairs (unconcentrated) get 15 ft² (1.4 m²) net, about 0.7 people/m². NIST used 2.17 people/m² on The Station's dance floor.</p>
+<p>The model has no stairs, so a stair counts as level floor. Doors and exits under 0.8 m let nobody through in this model. Plans can be up to 80 m on a side with up to 1,500 people and 12 exits. Exits that swing in follow the same rule as The Station's platform door, and the lesson page explains it.</p>
+<p>The <b>Example: The Station</b> plan is The Station traced with these tools. It runs within about 5% of the hand-built model on the main page, which gives a feel for how much tracing choices move the results.</p>
+</div>
+</div></section>
+
+<script src="core.js"></script>
+<script src="station.js"></script>
+<script>
+{
+const S = window.StadiumSim, St = window.Station;
+const $ = id => document.getElementById(id);
+const cv = $('cv'), g = cv.getContext('2d');
+const KEY = 'egress-editor-plan', KEYIMG = 'egress-editor-image', KEYRUNS = 'egress-editor-runs';
+
+// ---------- state ----------
+const blank = () => ({ name: 'My building', wallThickness: 0.2, walls: [], doors: [], exits: [], obstacles: [], zones: [], image: null });
+let plan = blank(), img = null, imgURL = null;
+let tool = 'select', draft = null, sel = null, hist = [], mode = 'draw';
+let view = { x: -2, y: 30, z: 20 };   // plan x at the left edge, plan y at the top edge, pixels per metre
+let mouse = null, problems = [];
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function colors() { const p = document.createElement('span'); document.body.appendChild(p); const out = {};
+  for (const n of ['bg', 'ink', 'mute', 'panel', 'floor', 'wall', 'obst', 'fire', 'go', 'slow', 'stop', 'wait', 'exit', 'line']) { p.style.color = `var(--${n})`; out[n] = getComputedStyle(p).color; }
+  p.remove(); return out; }
+let C = colors();
+
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(Object.assign({}, plan))); } catch (e) {} };
+function push() { hist.push(JSON.stringify(plan)); if (hist.length > 100) hist.shift(); }
+function undo() { if (!hist.length) return; plan = JSON.parse(hist.pop()); sel = null; draft = null; changed(); }
+function changed() { save(); showProps(); $('pname').value = plan.name; $('wt').value = plan.wallThickness; $('wt_o').textContent = plan.wallThickness.toFixed(2) + ' m'; problems = []; draw(); }
+
+// ---------- view ----------
+const sx = x => (x - view.x) * view.z, sy = y => (view.y - y) * view.z;
+const px = X => X / view.z + view.x, py = Y => view.y - Y / view.z;
+function resize() { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); g.setTransform(d, 0, 0, d, 0, 0); bg = null; draw(); }
+function bounds() {
+  const pts = [];
+  for (const w of plan.walls) pts.push(w.a, w.b);
+  for (const z of plan.zones.concat(plan.obstacles)) pts.push(...z.poly);
+  if (plan.image && img) pts.push([0, 0], [plan.image.w * plan.image.s, plan.image.h * plan.image.s]);
+  if (!pts.length) return [0, 0, 30, 20];
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+function fit() {
+  const [x0, y0, x1, y1] = bounds(), r = cv.getBoundingClientRect(), m = 2.5;
+  view.z = Math.min(r.width / (x1 - x0 + 2 * m), r.height / (y1 - y0 + 2 * m));
+  view.x = (x0 + x1) / 2 - r.width / 2 / view.z; view.y = (y0 + y1) / 2 + r.height / 2 / view.z; bg = null; draw();
+}
+
+// ---------- hints ----------
+const HINTS = {
+  select: 'Click a wall, door, exit, obstacle or people area to select it. Drag empty space to move the view, and scroll to zoom.',
+  scale: 'Click both ends of a dimension you know. You will be asked for its length in meters.',
+  wall: 'Click to place corners. Double click or press Enter to finish a wall, Esc to cancel. Hold Alt to draw at any angle.',
+  door: 'Click both sides of an opening between rooms. It snaps onto the nearest wall.',
+  exit: 'Click both sides of a door to the outside. It snaps onto the nearest wall.',
+  obst: 'Click the corners of something people can\'t walk through. Click the first corner or press Enter to close it.',
+  zone: 'Outline an area where people stand at the start. Click the first corner or press Enter to close it.'
+};
+function setTool(t) { tool = t; draft = null; for (const b of document.querySelectorAll('#tools [data-tool]')) b.setAttribute('aria-pressed', String(b.dataset.tool === t)); $('hint').textContent = HINTS[t]; cv.classList.toggle('pan', t === 'select'); draw(); }
+
+// ---------- snapping ----------
+function snapPoint(p, from, free) {
+  const tol = 10 / view.z;
+  let best = null, bd = tol;
+  const cand = [];
+  for (const w of plan.walls) cand.push(w.a, w.b);
+  for (const o of plan.obstacles.concat(plan.zones)) cand.push(...o.poly);
+  if (draft && draft.pts) cand.push(...draft.pts.slice(0, -1));
+  for (const c of cand) { const d = Math.hypot(c[0] - p[0], c[1] - p[1]); if (d < bd) { bd = d; best = c; } }
+  if (best) return [best[0], best[1]];
+  if (from && !free) {
+    const dx = p[0] - from[0], dy = p[1] - from[1], a = Math.atan2(dy, dx), L = Math.hypot(dx, dy);
+    const s = Math.round(a / (Math.PI / 4)) * (Math.PI / 4);
+    if (Math.abs(a - s) < 0.12) return [from[0] + L * Math.cos(s), from[1] + L * Math.sin(s)];
+  }
+  return p;
+}
+function nearestWall(p) {
+  let best = null, bd = 18 / view.z;
+  for (const w of plan.walls) {
+    const dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1], L2 = dx * dx + dy * dy || 1e-9;
+    const t = Math.max(0, Math.min(1, ((p[0] - w.a[0]) * dx + (p[1] - w.a[1]) * dy) / L2));
+    const q = [w.a[0] + t * dx, w.a[1] + t * dy], d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+    if (d < bd) { bd = d; best = { w, q }; }
+  }
+  return best;
+}
+function onWall(w, p) { const dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1], L2 = dx * dx + dy * dy || 1e-9; const t = ((p[0] - w.a[0]) * dx + (p[1] - w.a[1]) * dy) / L2; return [w.a[0] + t * dx, w.a[1] + t * dy]; }
+
+// ---------- hit testing ----------
+function segD(a, b, p) { const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
+function hit(p) {
+  const tol = 8 / view.z;
+  for (const k of ['exits', 'doors', 'walls']) { let best = -1, bd = tol; plan[k].forEach((s, i) => { const d = segD(s.a, s.b, p); if (d < bd) { bd = d; best = i; } }); if (best >= 0) return { k, i: best }; }
+  for (const k of ['obstacles', 'zones']) for (let i = plan[k].length - 1; i >= 0; i--) if (St.inPoly(plan[k][i].poly, p[0], p[1])) return { k, i };
+  return null;
+}
+
+// ---------- drawing (edit mode) ----------
+let bg = null;
+function draw() {
+  if (mode === 'run') { drawRun(); return; }
+  const r = cv.getBoundingClientRect(); g.clearRect(0, 0, r.width, r.height);
+  g.fillStyle = C.panel; g.fillRect(0, 0, r.width, r.height);
+  // image, scaled so one image pixel is plan.image.s metres, top-left at (0, h*s)
+  if (img && plan.image) { g.globalAlpha = +$('op').value / 100; g.drawImage(img, sx(0), sy(plan.image.h * plan.image.s), plan.image.w * plan.image.s * view.z, plan.image.h * plan.image.s * view.z); g.globalAlpha = 1; }
+  // 1 m grid when zoomed in, 5 m otherwise
+  const step = view.z > 25 ? 1 : 5; g.strokeStyle = C.line; g.lineWidth = 1; g.globalAlpha = .5; g.beginPath();
+  for (let x = Math.ceil(view.x / step) * step; x < px(r.width); x += step) { g.moveTo(sx(x), 0); g.lineTo(sx(x), r.height); }
+  for (let y = Math.floor(view.y / step) * step; y > py(r.height); y -= step) { g.moveTo(0, sy(y)); g.lineTo(r.width, sy(y)); }
+  g.stroke(); g.globalAlpha = 1;
+  const isSel = (k, i) => sel && sel.k === k && sel.i === i;
+  // people areas and obstacles
+  plan.zones.forEach((z, i) => { poly(z.poly); g.fillStyle = 'rgba(15,138,107,.18)'; g.fill(); g.strokeStyle = isSel('zones', i) ? C.fire : C.go; g.lineWidth = isSel('zones', i) ? 3 : 1.5; g.setLineDash([6, 4]); g.stroke(); g.setLineDash([]);
+    const c = centroid(z.poly), a = St.polyArea(z.poly); label(`${z.name || 'people'} · ${(+z.density).toFixed(2)}/m² · ${Math.round(a * z.density)}`, sx(c[0]), sy(c[1]), C.go); });
+  plan.obstacles.forEach((o, i) => { poly(o.poly); g.fillStyle = C.obst; g.globalAlpha = .85; g.fill(); g.globalAlpha = 1; g.strokeStyle = isSel('obstacles', i) ? C.fire : C.mute; g.lineWidth = isSel('obstacles', i) ? 3 : 1; g.stroke(); });
+  // walls at their thickness
+  g.lineCap = 'butt';
+  plan.walls.forEach((w, i) => { g.strokeStyle = isSel('walls', i) ? C.fire : C.wall; g.lineWidth = Math.max(2, plan.wallThickness * view.z); g.beginPath(); g.moveTo(sx(w.a[0]), sy(w.a[1])); g.lineTo(sx(w.b[0]), sy(w.b[1])); g.stroke();
+    g.fillStyle = C.wall; for (const p of [w.a, w.b]) { g.beginPath(); g.arc(sx(p[0]), sy(p[1]), Math.max(1, plan.wallThickness * view.z / 2), 0, 7); g.fill(); } });
+  const opening = (s, col, selc, txt) => {
+    g.strokeStyle = C.floor; g.lineWidth = Math.max(4, plan.wallThickness * view.z + 3); g.beginPath(); g.moveTo(sx(s.a[0]), sy(s.a[1])); g.lineTo(sx(s.b[0]), sy(s.b[1])); g.stroke();
+    g.strokeStyle = selc ? C.fire : col; g.lineWidth = 3; g.setLineDash([5, 3]); g.stroke(); g.setLineDash([]);
+    if (txt) label(txt, sx((s.a[0] + s.b[0]) / 2), sy((s.a[1] + s.b[1]) / 2) - 14, col);
+  };
+  plan.doors.forEach((d, i) => opening(d, C.ink, isSel('doors', i), view.z > 12 ? len(d).toFixed(2) + ' m' : ''));
+  plan.exits.forEach((e, i) => opening(e, C.exit, isSel('exits', i), `${e.label || 'exit'}${e.main ? ' (main)' : ''}${e.swingIn ? ', swings in' : ''} ${len(e).toFixed(2)} m`));
+  // problems from the last check
+  for (const p of problems) if (p.at) { g.strokeStyle = p.warn ? C.slow : C.fire; g.lineWidth = 3; g.beginPath(); g.arc(sx(p.at[0]), sy(p.at[1]), 16, 0, 7); g.stroke(); }
+  // the shape being drawn
+  if (draft && mouse) {
+    const pts = draft.pts.concat([draft.cur || mouse]);
+    g.strokeStyle = C.fire; g.lineWidth = 2; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(sx(p[0]), sy(p[1])) : g.moveTo(sx(p[0]), sy(p[1]))); g.stroke();
+    const a = pts[pts.length - 2], b = pts[pts.length - 1];
+    if (a && b) label(Math.hypot(b[0] - a[0], b[1] - a[1]).toFixed(2) + ' m', sx(b[0]) + 14, sy(b[1]) - 10, C.fire, 'left');
+  }
+  if (mouse && tool !== 'select') { const q = draft && draft.cur || mouse; g.fillStyle = C.fire; g.beginPath(); g.arc(sx(q[0]), sy(q[1]), 4, 0, 7); g.fill(); }
+  // scale bar
+  const sb = [1, 2, 5, 10, 20, 50].find(m => m * view.z > 60) || 50;
+  g.fillStyle = C.ink; g.fillRect(16, r.height - 22, sb * view.z, 4); label(sb + ' m', 16, r.height - 30, C.ink, 'left');
+  if (!plan.image) label(plan.walls.length ? '' : 'Upload a plan image, or open the example', r.width / 2, 30, C.mute);
+  else if (!plan.image.scaled) label('Set the scale before you trace: pick Set scale and click both ends of a known dimension', r.width / 2, 30, C.fire);
+}
+function poly(P) { g.beginPath(); P.forEach((p, i) => i ? g.lineTo(sx(p[0]), sy(p[1])) : g.moveTo(sx(p[0]), sy(p[1]))); g.closePath(); }
+function centroid(P) { let x = 0, y = 0; for (const p of P) { x += p[0]; y += p[1]; } return [x / P.length, y / P.length]; }
+const len = s => Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
+function label(t, x, y, col, align) { if (!t) return; g.font = '600 13px Archivo, sans-serif'; g.textAlign = align || 'center'; g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = C.floor; g.strokeText(t, x, y); g.fillStyle = col; g.fillText(t, x, y); }
+
+// ---------- pointer ----------
+let drag = null;
+const evp = e => { const r = cv.getBoundingClientRect(); return [px(e.clientX - r.left), py(e.clientY - r.top)]; };
+cv.addEventListener('pointerdown', e => {
+  if (mode === 'run' || e.button === 1 || tool === 'select') {
+    const p = evp(e);
+    if (mode === 'draw' && tool === 'select' && e.button === 0) { const h = hit(p); if (h) { sel = h; showProps(); draw(); return; } sel = null; showProps(); }
+    drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }; cv.setPointerCapture(e.pointerId); return;
+  }
+  if (e.button !== 0) return;
+  const raw = evp(e);
+  if (tool === 'wall' || tool === 'obst' || tool === 'zone' || tool === 'scale') {
+    const from = draft && draft.pts.length ? draft.pts[draft.pts.length - 1] : null;
+    const p = tool === 'scale' ? raw : snapPoint(raw, from, e.altKey);
+    if (!draft) draft = { pts: [p] };
+    else if ((tool === 'obst' || tool === 'zone') && draft.pts.length > 2 && Math.hypot(p[0] - draft.pts[0][0], p[1] - draft.pts[0][1]) < 10 / view.z) { finish(); return; }
+    else draft.pts.push(p);
+    if (tool === 'scale' && draft.pts.length === 2) { finish(); return; }
+  } else if (tool === 'door' || tool === 'exit') {
+    if (!draft) { const nw = nearestWall(raw); if (!nw) { $('hint').textContent = 'Click on a wall. Draw the walls first, then the doors and exits in them.'; return; } draft = { pts: [nw.q], wall: nw.w }; }
+    else { draft.pts.push(onWall(draft.wall, raw)); finish(); return; }
+  }
+  draw();
+});
+cv.addEventListener('pointermove', e => {
+  const raw = evp(e); mouse = raw;
+  if (drag) { view.x = drag.vx - (e.clientX - drag.x) / view.z; view.y = drag.vy + (e.clientY - drag.y) / view.z; drag.moved = true; bg = null; draw(); return; }
+  if (draft) { const from = draft.pts[draft.pts.length - 1]; draft.cur = tool === 'door' || tool === 'exit' ? onWall(draft.wall, raw) : tool === 'scale' ? raw : snapPoint(raw, from, e.altKey); }
+  else if (tool === 'door' || tool === 'exit') { const nw = nearestWall(raw); mouse = nw ? nw.q : raw; }
+  else if (tool !== 'select' && tool !== 'scale') mouse = snapPoint(raw, null, e.altKey);
+  draw();
+});
+cv.addEventListener('pointerup', () => { drag = null; });
+cv.addEventListener('pointerleave', () => { mouse = null; draw(); });
+cv.addEventListener('dblclick', e => { if (draft && tool === 'wall') { draft.pts.pop(); finish(); } });
+cv.addEventListener('wheel', e => {
+  e.preventDefault(); const r = cv.getBoundingClientRect(), X = e.clientX - r.left, Y = e.clientY - r.top, before = [px(X), py(Y)];
+  view.z = Math.max(2, Math.min(400, view.z * Math.exp(-e.deltaY * 0.0015))); view.x = before[0] - X / view.z; view.y = before[1] + Y / view.z; bg = null; draw();
+}, { passive: false });
+cv.addEventListener('contextmenu', e => { if (draft) { e.preventDefault(); if (tool === 'wall') finish(); else { draft = null; draw(); } } });
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input,select,textarea')) { if (e.key === 'Enter' && e.target.closest('#props')) e.target.blur(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); return; }
+  if (e.key === 'Escape') { draft = null; draw(); return; }
+  if (e.key === 'Enter' && draft) { finish(); return; }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); delSel(); return; }
+  if (mode !== 'draw') return;
+  const k = { v: 'select', s: 'scale', w: 'wall', d: 'door', e: 'exit', o: 'obst', p: 'zone' }[e.key.toLowerCase()];
+  if (k) setTool(k); if (e.key.toLowerCase() === 'f') fit();
+});
+
+function finish() {
+  const d = draft; draft = null; if (!d) return;
+  const pts = d.pts;
+  if (tool === 'wall') { if (pts.length >= 2) { push(); for (let i = 1; i < pts.length; i++) if (Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) > 0.05) plan.walls.push({ a: r3(pts[i - 1]), b: r3(pts[i]) }); } }
+  else if (tool === 'obst' || tool === 'zone') {
+    if (pts.length >= 3) { push(); if (tool === 'obst') plan.obstacles.push({ poly: pts.map(r3) }); else { plan.zones.push({ name: 'area ' + (plan.zones.length + 1), density: 1.5, poly: pts.map(r3) }); sel = { k: 'zones', i: plan.zones.length - 1 }; } }
+  } else if (tool === 'door' || tool === 'exit') {
+    if (pts.length === 2 && Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]) > 0.2) {
+      push(); const s = { a: r3(pts[0]), b: r3(pts[1]) };
+      if (tool === 'door') plan.doors.push(s); else { plan.exits.push(Object.assign(s, { label: 'exit ' + (plan.exits.length + 1), main: !plan.exits.length, swingIn: false })); sel = { k: 'exits', i: plan.exits.length - 1 }; }
+    }
+  } else if (tool === 'scale' && pts.length === 2) {
+    const L = Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]);
+    const ans = prompt(`This line is ${L.toFixed(2)} m at the current scale. How long is it really, in meters?`, L.toFixed(2));
+    const real = parseFloat(ans);
+    if (real > 0 && L > 0) {
+      push(); const f = real / L;
+      const sc = p => [+(p[0] * f).toFixed(3), +(p[1] * f).toFixed(3)];
+      for (const k of ['walls', 'doors', 'exits']) for (const s of plan[k]) { s.a = sc(s.a); s.b = sc(s.b); }
+      for (const k of ['obstacles', 'zones']) for (const o of plan[k]) o.poly = o.poly.map(sc);
+      if (plan.image) { plan.image.s *= f; plan.image.scaled = true; }
+      view.x *= f; view.y *= f; view.z /= f;
+      $('hint').textContent = `Scale set. ${real} m now matches the line you drew.`;
+    }
+  }
+  changed();
+}
+const r3 = p => [+p[0].toFixed(3), +p[1].toFixed(3)];
+function delSel() { if (!sel) return; push(); plan[sel.k].splice(sel.i, 1); sel = null; changed(); }
+
+// ---------- properties ----------
+function showProps() {
+  const box = $('props'); box.innerHTML = '';
+  if (!sel || !plan[sel.k] || !plan[sel.k][sel.i]) { sel = null; return; }
+  const o = plan[sel.k][sel.i];
+  const add = h => { box.insertAdjacentHTML('beforeend', h); };
+  if (sel.k === 'exits') {
+    add(`<label for="pl">Exit name</label><input type="text" id="pl" value="${esc(o.label || '')}">`);
+    add(`<div class="check"><input type="checkbox" id="pm" ${o.main ? 'checked' : ''}><label for="pm">Main entrance (the way people came in)</label></div>`);
+    add(`<div class="check"><input type="checkbox" id="ps" ${o.swingIn ? 'checked' : ''}><label for="ps">Door swings in, against the way out</label></div>`);
+    add(`<p class="note">${len(o).toFixed(2)} m wide.</p>`);
+    $('pl').oninput = e => { o.label = e.target.value; save(); draw(); };
+    $('pm').onchange = e => { push(); plan.exits.forEach(x => x.main = false); o.main = e.target.checked; changed(); };
+    $('ps').onchange = e => { push(); o.swingIn = e.target.checked; changed(); };
+  } else if (sel.k === 'zones') {
+    const a = St.polyArea(o.poly);
+    add(`<label for="zn">Area name</label><input type="text" id="zn" value="${esc(o.name || '')}">`);
+    add(`<label for="zd">Density, people/m²</label><input type="number" id="zd" min="0" max="4" step="0.05" value="${o.density}">`);
+    add(`<p class="note" id="zc">${a.toFixed(1)} m², about ${Math.round(a * o.density)} people (obstacles inside it are left out when the run starts).</p>`);
+    $('zn').oninput = e => { o.name = e.target.value; save(); draw(); };
+    $('zd').oninput = e => { o.density = Math.max(0, Math.min(4, +e.target.value || 0)); $('zc').textContent = `${a.toFixed(1)} m², about ${Math.round(a * o.density)} people.`; save(); draw(); };
+  } else {
+    const nm = { walls: 'Wall', doors: 'Door', obstacles: 'Obstacle' }[sel.k];
+    add(`<p class="note">${nm}${o.a ? `, ${len(o).toFixed(2)} m` : ''}. Press Delete to remove it.</p>`);
+  }
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+// ---------- files ----------
+$('img').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => { const im = new Image(); im.onload = () => {
+    img = im; imgURL = rd.result;
+    // until the scale is set, the image is drawn 30 m wide
+    const s = plan.image && plan.image.scaled && plan.image.w === im.width ? plan.image.s : 30 / im.width;
+    plan.image = { w: im.width, h: im.height, s, scaled: !!(plan.image && plan.image.scaled && plan.image.w === im.width) };
+    try { localStorage.setItem(KEYIMG, imgURL); } catch (err) { $('hint').textContent = 'The image is too big to keep in this browser between visits. It works for now.'; }
+    save(); fit(); if (!plan.image.scaled) setTool('scale'); };
+    im.src = rd.result; };
+  rd.readAsDataURL(f); e.target.value = '';
+});
+$('load').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => { try { const J = JSON.parse(rd.result); if (!Array.isArray(J.walls)) throw new Error('no walls list'); push(); plan = Object.assign(blank(), J); if (plan.image && !img) plan.image = Object.assign({}, plan.image); sel = null; changed(); fit(); }
+    catch (err) { $('hint').textContent = 'That file is not a plan from this page (' + err.message + ').'; } };
+  rd.readAsText(f); e.target.value = '';
+});
+$('save').addEventListener('click', () => {
+  const out = JSON.stringify(Object.assign({ format: 'egress-plan-1' }, plan), null, 1);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out], { type: 'application/json' }));
+  a.download = (plan.name || 'plan').replace(/[^\w-]+/g, '-').toLowerCase() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$('example').addEventListener('click', async () => {
+  try { const J = await (await fetch('plans/the-station.json')).json(); push(); plan = Object.assign(blank(), J, { image: null }); img = null; sel = null; changed(); fit(); }
+  catch (err) { $('hint').textContent = 'Could not load the example: ' + err.message; }
+});
+$('blank').addEventListener('click', () => { if (plan.walls.length && !confirm('Start a new blank plan? Save this one first if you want to keep it.')) return; push(); plan = blank(); img = null; try { localStorage.removeItem(KEYIMG); } catch (e) {} sel = null; changed(); fit(); });
+$('pname').addEventListener('input', e => { plan.name = e.target.value; save(); });
+$('wt').addEventListener('input', e => { plan.wallThickness = +e.target.value; $('wt_o').textContent = plan.wallThickness.toFixed(2) + ' m'; save(); draw(); });
+$('op').addEventListener('input', () => { $('op_o').textContent = $('op').value + '%'; draw(); });
+$('undo').addEventListener('click', undo); $('del').addEventListener('click', delSel); $('fit').addEventListener('click', fit);
+for (const b of document.querySelectorAll('#tools [data-tool]')) b.addEventListener('click', () => setTool(b.dataset.tool));
+
+// ---------- run mode ----------
+let planKey = '', sim = null, P = null, V = null, run = {}, playing = false, raf = 0, last = 0, acc = 0, series = [], ghost = [];
+function setMode(m) {
+  if (m === 'run' && !prepare()) {
+    // stay in draw mode and say what to fix; the red circles mark where
+    $('hint').textContent = problems.filter(p => !p.warn && p.msg).map(p => p.msg).join(' ') || 'The plan could not be run.';
+    draw(); return;
+  }
+  mode = m; $('mDraw').setAttribute('aria-pressed', String(m === 'draw')); $('mRun').setAttribute('aria-pressed', String(m === 'run'));
+  for (const id of ['drawPanel', 'filePanel']) $(id).classList.toggle('hidden', m === 'run');
+  $('runPanel').classList.toggle('hidden', m !== 'run'); $('runbar').classList.toggle('hidden', m !== 'run');
+  if (m === 'draw') { stop(); sim = null; setTool(tool); } else $('hint').textContent = problems.some(p => p.msg) ? problems.filter(p => p.msg).map(p => p.msg).join(' ') : 'Drag to move the view and scroll to zoom. Press Run to start.';
+  bg = null; draw();
+}
+function prepare() {
+  stop();
+  P = St.fromJSON(plan);
+  const box = $('msgs'); box.innerHTML = '';
+  if (P.error) { problems = [{ msg: P.error }]; showMsgs(); return false; }
+  V = St.build(P);
+  const ch = St.check(V, S); problems = ch.errors.concat(ch.warnings);
+  showMsgs();
+  if (ch.errors.length) return false;
+  const n = P.zones.reduce((a, z) => a + St.polyArea(z.poly) * z.d, 0);
+  $('crowd').textContent = `${plan.name}: about ${Math.round(n)} people from the densities you set (a little fewer where obstacles sit inside an area), ${V.gates.length} exit${V.gates.length > 1 ? 's' : ''}.`;
+  if (planKey !== JSON.stringify(plan.zones)) { planKey = JSON.stringify(plan.zones); $('npeople').value = ''; }
+  $('frontRow').classList.toggle('hidden', !plan.exits.some(e => e.main) || plan.exits.length < 2);
+  fresh(); return true;
+}
+function showMsgs() {
+  const box = $('msgs'); const ps = problems.filter(p => p.msg); box.innerHTML = ps.length ? ps.map(p => `<p class="${p.warn ? 'warn' : ''}">${esc(p.msg)}</p>`).join('') : '<p class="ok">The plan checks out.</p>';
+}
+function settings() {
+  let pmin = +$('pmin').value, pre = +$('pre').value; if (pmin > pre) { pre = pmin; $('pre').value = pre; }
+  $('front_o').textContent = $('front').value + '%'; $('pre_o').textContent = pre + ' s'; $('pmin_o').textContent = pmin + ' s'; $('pmin_o2').textContent = pmin + ' s'; $('aset_o').textContent = $('aset').value + ' s';
+  $('atAlab').textContent = `inside at ${$('aset').value} s`;
+  const np = Math.round(+$('npeople').value);
+  return { plan: P, N: np > 0 ? Math.min(St.LIMITS.people, np) : undefined, frontShare: plan.exits.some(e => e.main) ? +$('front').value / 100 : 0, preMin: pmin, preMax: pre, model: $('model').value, seed: Math.max(1, +$('seed').value | 0), aset: +$('aset').value };
+}
+function fresh() {
+  stop(); const s = settings();
+  try { sim = St.create(S, s); } catch (e) { $('busy').textContent = 'Could not set up this run: ' + e.message; sim = null; return; }
+  run = { s, atA: null, done: false }; series = [[0, sim.N]]; if (!$('npeople').value) $('npeople').placeholder = sim.N; bg = null; $('busy').textContent = ''; $('play').textContent = 'Run'; draw();
+}
+function advance(n) {
+  for (let i = 0; i < n && !sim.done(); i++) { St.step(sim); if (run.atA == null && sim.t >= run.s.aset - 1e-6) run.atA = sim.N - sim.exited; if (Math.abs(sim.t - Math.round(sim.t)) < 0.05) series.push([sim.t, sim.N - sim.exited]); }
+  if (sim.done() && !run.done) finish2();
+}
+function finish2() {
+  run.done = true; if (run.atA == null) run.atA = sim.N - sim.exited;
+  const allOut = sim.exited === sim.N ? Math.max(...Array.from(sim.exitT)) : null;
+  const ex = sim.V.gates.map((g2, k) => `${g2.label} ${Array.from(sim.exitGate).filter(v => v === k).length}`).join(', ');
+  const shut = sim.V.swing.map(d => `${d.label} held shut ${Math.round(d.pinnedT)} s`).join(', ');
+  addResult({ name: plan.name, sub: sub(run.s), allOut, atA: run.atA, aset: run.s.aset, n: sim.N, exits: ex + (shut ? '; ' + shut : ''), stuck: sim.N - sim.exited });
+  ghost.push(series.slice()); if (ghost.length > 6) ghost.shift();
+  stop(); $('play').textContent = 'Run again';
+}
+const sub = s => `${s.N ? s.N + ' people, ' : ''}${s.frontShare ? Math.round(s.frontShare * 100) + '% to main entrance, ' : ''}pre-movement ${s.preMin}–${s.preMax} s${s.model === 'sfpe' ? ', SFPE' : ''}, seed ${s.seed}`;
+function loop(ts) {
+  if (!playing) return; const sp = +$('speed').value;
+  if (sp === 0) { const t0 = performance.now(); while (performance.now() - t0 < 14 && !sim.done()) advance(5); }
+  else { acc += Math.min(0.25, (ts - last) / 1000) * sp; last = ts; const n = Math.floor(acc / 0.1); acc -= n * 0.1; advance(n); }
+  draw(); if (playing && !run.done) raf = requestAnimationFrame(loop);
+}
+function play() { if (!sim || run.done) fresh(); if (!sim) return; playing = true; last = performance.now(); acc = 0; $('play').textContent = 'Pause'; raf = requestAnimationFrame(loop); }
+function stop() { playing = false; cancelAnimationFrame(raf); if (sim && !run.done) $('play').textContent = 'Resume'; }
+
+function drawRun() {
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  if (!V) return;
+  if (!bg) {
+    bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height; const b = bg.getContext('2d'); b.scale(d, d);
+    b.fillStyle = C.panel; b.fillRect(0, 0, r.width, r.height);
+    if (img && plan.image) { b.globalAlpha = 0.15; b.drawImage(img, sx(0), sy(plan.image.h * plan.image.s), plan.image.w * plan.image.s * view.z, plan.image.h * plan.image.s * view.z); b.globalAlpha = 1; }
+    const W = V.W, H = V.H, cs = V.cs, near = new Uint8Array(W * H);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (V.base[j * W + i] !== 1) for (let q = -3; q <= 3; q++) for (let p = -3; p <= 3; p++) { const ii = i + p, jj = j + q; if (ii >= 0 && jj >= 0 && ii < W && jj < H) near[jj * W + ii] = 1; }
+    const inObst = (x, y) => P.obstacles.some(o => St.inPoly(o.poly, x, y));
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const c = j * W + i, bv = V.base[c], x = i * cs - V.offX, y = j * cs - V.offY;
+      let col = null; if (bv === 0) col = C.floor; else if (bv === 2) col = C.exit; else if (near[c]) col = inObst(x + cs / 2, y + cs / 2) ? C.obst : C.wall;
+      if (!col) continue; b.fillStyle = col; b.fillRect(sx(x) - 0.25, sy(y + cs) - 0.25, cs * view.z + 0.5, cs * view.z + 0.5);
+    }
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(bg, 0, 0); g.setTransform(d, 0, 0, d, 0, 0);
+  g.fillStyle = C.obst; for (const o of P.obstacles) { poly(o.poly); g.fill(); }
+  for (const p of problems) if (p.at) { g.strokeStyle = p.warn ? C.slow : C.fire; g.lineWidth = 3; g.beginPath(); g.arc(sx(p.at[0]), sy(p.at[1]), 16, 0, 7); g.stroke(); }
+  if (!sim) return;
+  const rad = Math.max(1.5, 0.22 * view.z), cols = [C.wait, C.go, C.slow, C.stop], bk = [[], [], [], []];
+  for (let k = 0; k < sim.N; k++) { const st = sim.status[k]; if (st === 2) continue; let b = 0; if (st === 1) { const v = Math.hypot(sim.vx[k], sim.vy[k]); b = v > 0.8 ? 1 : v > 0.3 ? 2 : 3; } bk[b].push(k); }
+  bk.forEach((ks, b) => { g.fillStyle = cols[b]; g.beginPath(); for (const k of ks) { const X = sx(sim.x[k] - V.offX), Y = sy(sim.y[k] - V.offY); g.moveTo(X + rad, Y); g.arc(X, Y, rad, 0, 7); } g.fill(); });
+  g.lineCap = 'round';
+  for (const s of sim.V.swing) { const ex = s.open ? s.ox : s.cx, ey = s.open ? s.oy : s.cy; g.strokeStyle = s.open ? C.ink : C.fire; g.lineWidth = Math.max(3, view.z * 0.12); g.beginPath(); g.moveTo(sx(s.hx), sy(s.hy)); g.lineTo(sx(ex), sy(ey)); g.stroke(); }
+  const out = V.gates.map((_, k) => { let n = 0; for (let i = 0; i < sim.N; i++) if (sim.exitGate[i] === k) n++; return n; });
+  V.gates.forEach((gt, k) => label(`${gt.label} ${out[k]}`, sx(gt.x - V.offX), sy(gt.y - V.offY) + 4, C.ink));
+  $('clock').textContent = Math.floor(sim.t) + ' s'; $('inside').textContent = sim.N - sim.exited; $('atA').textContent = run.atA == null ? '–' : run.atA;
+  drawChart();
+}
+function drawChart() {
+  const ch = $('chart2'), cc = ch.getContext('2d'), w = ch.clientWidth, h = ch.clientHeight, d = devicePixelRatio || 1;
+  if (ch.width !== Math.round(w * d)) { ch.width = Math.round(w * d); ch.height = Math.round(h * d); }
+  cc.setTransform(d, 0, 0, d, 0, 0); cc.clearRect(0, 0, w, h);
+  const A = run.s ? run.s.aset : 90, all = ghost.concat([series]), tMax = Math.max(A * 1.4, 60, ...all.map(s => s.length ? s[s.length - 1][0] : 0));
+  const nMax = Math.max(sim ? sim.N : 1, ...ghost.map(s => s.length ? s[0][1] : 0));
+  const L = 44, B = 24, T = 8, R = 8, X = t => L + (w - L - R) * t / tMax, Y = n => T + (h - T - B) * (1 - n / nMax);
+  cc.strokeStyle = C.line; cc.lineWidth = 1; cc.fillStyle = C.mute; cc.font = '13px Archivo, sans-serif';
+  cc.textAlign = 'right'; for (const n of [0, Math.round(nMax / 2), nMax]) { cc.fillText(n, L - 6, Y(n) + 4); cc.beginPath(); cc.moveTo(L, Y(n)); cc.lineTo(w - R, Y(n)); cc.stroke(); }
+  cc.textAlign = 'center'; const st = tMax > 600 ? 120 : tMax > 300 ? 60 : 30; for (let t = 0; t <= tMax; t += st) cc.fillText(t + ' s', X(t), h - 6);
+  cc.strokeStyle = C.fire; cc.lineWidth = 2; cc.beginPath(); cc.moveTo(X(A), T); cc.lineTo(X(A), h - B); cc.stroke();
+  const line = (s, col, wd) => { if (!s.length) return; cc.strokeStyle = col; cc.lineWidth = wd; cc.beginPath(); s.forEach(([t, n], i) => i ? cc.lineTo(X(t), Y(n)) : cc.moveTo(X(t), Y(n))); cc.stroke(); };
+  ghost.forEach(s => line(s, C.wait, 1.5)); line(series, C.ink, 2.5);
+}
+
+// ---------- results ----------
+let results = []; try { results = JSON.parse(localStorage.getItem(KEYRUNS) || '[]'); } catch (e) {}
+function addResult(r) { results.unshift(r); results = results.slice(0, 60); try { localStorage.setItem(KEYRUNS, JSON.stringify(results)); } catch (e) {} showResults(); }
+function showResults() {
+  const box = $('results');
+  if (!results.length) { box.innerHTML = '<p class="note">No runs yet. Draw a plan, press 2. Run it, then Run.</p>'; return; }
+  const tMax = Math.max(120, ...results.map(r => r.allOutMax || r.allOut || 0), ...results.map(r => r.aset || 90)) * 1.05, pct = t => (100 * t / tMax).toFixed(1) + '%';
+  box.innerHTML = results.map(r => {
+    const bar = r.allOutMax != null ? `<div class="fill" style="width:${pct(r.allOutMin)};opacity:.35"></div><div class="range" style="left:${pct(r.allOutMin)};width:calc(${pct(r.allOutMax - r.allOutMin)} + 4px);opacity:1"></div>` : r.allOut != null ? `<div class="fill" style="width:${pct(r.allOut)}"></div>` : '';
+    const time = r.allOutMax != null ? `everyone out in ${Math.round(r.allOutMin)} to ${Math.round(r.allOutMax)} s, ${r.atAMin} to ${r.atAMax} of ${r.n} still inside at ${r.aset} s`
+      : r.allOut != null ? `everyone out in ${Math.round(r.allOut)} s, ${r.atA} of ${r.n} still inside at ${r.aset} s, ${esc(r.exits)}` : `${r.stuck} never got out (stopped at 900 s)`;
+    return `<div class="res"><div class="nm">${esc(r.name)}<span>${esc(r.sub)}</span></div><div><div class="track">${bar}<div class="aset" style="left:${pct(r.aset || 90)}"></div></div></div><div class="nums">${time}</div></div>`;
+  }).join('');
+}
+async function runSeeds() {
+  if (mode !== 'run') return; stop(); const s = settings(), out = []; $('seeds').disabled = true;
+  try {
+    for (let i = 0; i < 5; i++) {
+      $('busy').textContent = `Running seed ${s.seed + i} (${i + 1} of 5)…`; await new Promise(r => setTimeout(r, 20));
+      const m = St.create(S, { ...s, seed: s.seed + i }); let a = null;
+      while (!m.done()) { St.step(m); if (a == null && m.t >= s.aset - 1e-6) a = m.N - m.exited; }
+      out.push({ all: m.exited === m.N ? Math.max(...m.exitT) : 900, a: a == null ? m.N - m.exited : a, n: m.N });
+    }
+    const A = out.map(o => o.all), Q = out.map(o => o.a);
+    addResult({ name: plan.name, sub: sub(s).replace(/seed \d+$/, `seeds ${s.seed} to ${s.seed + 4}`), allOutMin: Math.min(...A), allOutMax: Math.max(...A), atAMin: Math.min(...Q), atAMax: Math.max(...Q), aset: s.aset, n: out[0].n });
+  } catch (e) { $('busy').textContent = 'Could not run: ' + e.message; }
+  $('busy').textContent = ''; $('seeds').disabled = false;
+}
+$('csv').addEventListener('click', () => {
+  const rows = [['plan', 'settings', 'all out (s)', 'all out min', 'all out max', 'time available (s)', 'inside at that time', 'inside min', 'inside max', 'people', 'exits']]
+    .concat(results.map(r => [r.name, r.sub, r.allOut ?? '', r.allOutMin ?? '', r.allOutMax ?? '', r.aset, r.atA ?? '', r.atAMin ?? '', r.atAMax ?? '', r.n, r.exits || '']));
+  const t = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/csv' })); a.download = 'egress-runs.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$('clear').addEventListener('click', () => { results = []; ghost = []; try { localStorage.removeItem(KEYRUNS); } catch (e) {} showResults(); draw(); });
+$('play').addEventListener('click', () => playing ? stop() : play());
+$('reset').addEventListener('click', fresh);
+$('seeds').addEventListener('click', runSeeds);
+for (const id of ['front', 'pre', 'pmin', 'aset', 'model', 'seed', 'npeople']) $(id).addEventListener('input', () => { settings(); if (mode === 'run') fresh(); });
+$('mDraw').addEventListener('click', () => setMode('draw'));
+$('mRun').addEventListener('click', () => setMode('run'));
+
+// ---------- start ----------
+new ResizeObserver(resize).observe(cv);
+new MutationObserver(() => { C = colors(); bg = null; draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { C = colors(); bg = null; draw(); });
+try { const J = JSON.parse(localStorage.getItem(KEY) || 'null'); if (J) plan = Object.assign(blank(), J); } catch (e) {}
+const keptImg = (() => { try { return localStorage.getItem(KEYIMG); } catch (e) { return null; } })();
+if (keptImg && plan.image) { const im = new Image(); im.onload = () => { img = im; imgURL = keptImg; draw(); }; im.src = keptImg; }
+$('op_o').textContent = $('op').value + '%';
+// for automated tests: plan coordinates to canvas pixels, and the current plan and run
+window.egressEditor = { toScreen: (x, y) => [sx(x), sy(y)], get plan() { return plan; }, get sim() { return sim; }, get problems() { return problems; } };
+settings(); changed(); showResults(); setTool(plan.walls.length ? 'select' : 'wall'); requestAnimationFrame(fit);
+}
+</script>
+</body>
+</html>

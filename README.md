@@ -2,7 +2,7 @@
 
 An in-browser crowd evacuation model of The Station nightclub fire (West Warwick, Rhode Island, February 20, 2003), made for AE 537 Building Forensics at Penn State. Open the page at https://rkn2.github.io/station-egress/ and nothing needs to be installed.
 
-Students can change the crowd size, the share of people heading for the front entrance, the door widths, the pre-movement time, whether the kitchen door is used, which way two of the doors swing, and the movement model. Each person is drawn as a dot on the plan, a chart tracks the people still inside against the 90 s tenability limit, and finished runs are kept in a list for comparison.
+The site has three pages. `index.html` is the simulator for The Station, `lesson.html` is the class lesson, and `editor.html` lets students trace their own floor plan over an uploaded image and run it. In the simulator students can change the crowd size, the share of people heading for the front entrance, the door widths, the pre-movement time, whether the kitchen door is used, which way two of the doors swing, and the movement model. Each person is drawn as a dot on the plan, a chart tracks the people still inside against the 90 s tenability limit, and finished runs are kept in a list for comparison.
 
 ## Sources
 
@@ -18,7 +18,7 @@ The NIST floor plan image is a work of the US government.
 
 ## How it works
 
-`core.js` is a social-force crowd model with an optional SFPE hydraulic mode, the same engine as the [stadium egress simulator](https://rkn2.github.io/dhs-sentry-egress-twin/). `station.js` builds The Station's plan on a 0.1 m grid, places people at NIST's densities and adds the page's own rules to each step. `index.html` is the page.
+`core.js` is a social-force crowd model with an optional SFPE hydraulic mode, the same engine as the [stadium egress simulator](https://rkn2.github.io/dhs-sentry-egress-twin/). `station.js` builds a 0.1 m grid from a plan, places people and adds the page's own rules to each step. The Station's plan is built from rectangles, and plans from the editor from traced walls, doors and exits, through the same code. `plans/the-station.json` is The Station traced in the editor's format.
 
 The page sets these rules on top of the engine.
 
@@ -33,4 +33,4 @@ There is no smoke, heat, toxic gas, crush or falling in the model, so the times 
 
 ## Checks
 
-`node tests/big.js` runs 20 seeds of each scenario, `node tests/swing.js 10` runs the door swing cases and `node tests/stress.js` tries extreme settings. With the crowd forces model the NIST check takes 180 to 192 s, close to NIST's 188 to 202 s. Fewer people are still inside at 90 s than in NIST's runs, 123 to 140 against 166 to 208. With everyone going to the nearest exit this plan sends more people out the platform door (about 251) and fewer out the front (about 144) than NIST's models did (about 182 and 213).
+`node tests/big.js` runs 20 seeds of each scenario, `node tests/traced.js` compares the traced Station with the hand-built one, `node tests/swing.js 10` runs the door swing cases and `node tests/stress.js` tries extreme settings. With the crowd forces model the NIST check takes 180 to 192 s, close to NIST's 188 to 202 s. Fewer people are still inside at 90 s than in NIST's runs, 123 to 140 against 166 to 208. With everyone going to the nearest exit this plan sends more people out the platform door (about 251) and fewer out the front (about 144) than NIST's models did (about 182 and 213).
