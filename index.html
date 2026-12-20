@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Station egress</title>
+<meta name="claude:search" content="An interactive crowd evacuation simulator for The Station nightclub fire of 2003, built on a floor plan simplified from the NIST investigation. Change the crowd size, door widths, the share heading for the front entrance and the pre-movement time, then watch each person move as a dot on the plan. A chart tracks people still inside against the 90 second tenability limit, and a results list compares runs. Similar to Pathfinder or other egress models used in fire protection classes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#111315);--ink:light-dark(#15171b,#eceae6);--mute:light-dark(#5d6168,#a3a6ab);
+--panel:light-dark(#f1f0ed,#1b1e21);--line:light-dark(#d8d6d1,#33373c);
+--floor:light-dark(#ffffff,#24282c);--wall:light-dark(#15171b,#d9d6cf);--obst:light-dark(#c9c5bd,#4a4f55);
+--fire:#d7261e;--go:light-dark(#0f8a6b,#3fc79f);--slow:light-dark(#c98a00,#f0b429);--stop:light-dark(#d7261e,#ff5a4f);--wait:light-dark(#9aa0a6,#6c727a);
+--exit:light-dark(#0f8a6b,#3fc79f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,50px);line-height:1.05;font-stretch:112%;font-weight:800;margin:0 0 8px}
+h2{font-size:clamp(22px,2.4vw,28px);line-height:1.15;font-stretch:110%;font-weight:750;margin:0 0 12px}
+h3{font-size:17px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+a{color:inherit}
+.lede{color:var(--mute);max-width:78ch}
+header.band{border-top:8px solid var(--fire);padding-bottom:12px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}}
+.stage{background:var(--panel);border-radius:6px;padding:12px}
+canvas{display:block;width:100%}
+#plan{aspect-ratio:33/17.8;background:var(--panel)}
+#chart{height:180px;margin-top:10px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin-top:10px}
+.big{font-size:clamp(26px,3vw,36px);font-weight:800;font-stretch:112%;line-height:1}
+.lab{color:var(--mute);font-size:14px}
+.stat{display:flex;flex-direction:column;gap:2px}
+.key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--mute)}
+.key i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+aside{display:flex;flex-direction:column;gap:14px}
+fieldset{border:1px solid var(--line);border-radius:6px;padding:12px;margin:0}
+legend{font-weight:700;padding:0 4px}
+.presets{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{font:inherit;font-size:15px;min-height:44px;padding:8px 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button.main{background:var(--fire);border-color:var(--fire);color:#fff;font-weight:700}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--fire);outline-offset:2px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;margin-bottom:10px}
+.row label{font-size:15px}
+.row output{font-variant-numeric:tabular-nums;font-weight:700}
+.row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--fire);height:28px}
+.row small{grid-column:1/-1;color:var(--mute);font-size:13px;line-height:1.35}
+select,input[type=number]{font:inherit;font-size:16px;min-height:44px;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.check{display:flex;gap:10px;align-items:center;min-height:44px}
+.check input{width:22px;height:22px;accent-color:var(--fire)}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.controls select{min-width:0}
+#results{display:flex;flex-direction:column;gap:10px}
+.res{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:4px 16px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.res .nm{font-weight:700;line-height:1.3}
+.res .nm span{display:block;font-weight:400;color:var(--mute);font-size:14px}
+.track{position:relative;height:18px;background:var(--panel);border-radius:3px}
+.fill{position:absolute;left:0;top:0;bottom:0;background:var(--ink);border-radius:3px}
+.range{position:absolute;top:0;bottom:0;background:var(--ink);opacity:.35;border-radius:3px}
+.track .aset{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--fire)}
+.res .nums{font-size:14px;color:var(--mute);grid-column:2}
+@media(max-width:600px){.res{grid-template-columns:minmax(0,1fr)}.res .nums{grid-column:1}}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px}
+.cols img{width:100%;max-width:520px;border:1px solid var(--line);background:#fff}
+ol li,ul li{margin-bottom:8px;max-width:70ch}
+.note{font-size:14px;color:var(--mute)}
+#busy{font-size:14px;color:var(--mute);min-height:1.4em}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>The Station nightclub egress</h1>
+<p class="lede">About 440 people were inside The Station in West Warwick, Rhode Island, on February 20, 2003, when pyrotechnics lit the foam around the band's platform. NIST found that most had less than 90 seconds to get out under tenable conditions. Set up a crowd, press Run and watch where it jams.</p>
+</div></header>
+
+<section class="band" style="padding-top:8px"><div class="wrap app">
+<div>
+  <div class="stage">
+    <canvas id="plan" aria-label="Floor plan of The Station with each person drawn as a dot"></canvas>
+    <div class="bar">
+      <div class="stat"><span class="big" id="clock">0 s</span><span class="lab">since ignition</span></div>
+      <div class="stat"><span class="big" id="inside">440</span><span class="lab">still inside</span></div>
+      <div class="stat"><span class="big" id="at90">–</span><span class="lab">inside at 90 s</span></div>
+      <div class="key"><span><i style="background:var(--wait)"></i>not moving yet</span><span><i style="background:var(--go)"></i>walking</span><span><i style="background:var(--slow)"></i>slow</span><span><i style="background:var(--stop)"></i>nearly stopped</span></div>
+    </div>
+    <canvas id="chart" aria-label="People still inside over time"></canvas>
+  </div>
+  <div class="controls" style="margin-top:12px">
+    <button class="main" id="play">Run</button>
+    <button id="reset">Start over</button>
+    <label class="lab" for="speed">Speed</label>
+    <select id="speed"><option value="1">real time</option><option value="5">5×</option><option value="20" selected>20×</option><option value="0">as fast as possible</option></select>
+    <button id="seeds">Run 5 seeds</button>
+  </div>
+  <div id="busy" aria-live="polite"></div>
+</div>
+
+<aside>
+  <fieldset><legend>Scenarios</legend>
+    <div class="presets" id="presets"></div>
+  </fieldset>
+  <fieldset><legend>Settings</legend>
+    <div class="row"><label for="N">People inside</label><output id="N_o"></output><input type="range" id="N" min="200" max="500" step="10"><small>News reports put 440 to 458 inside. The code limit was about 420.</small></div>
+    <div class="row"><label for="front">Head for the front entrance</label><output id="front_o"></output><input type="range" id="front" min="0" max="100" step="5"><small>NIST found 56% to 66% tried the front, the way they came in. The rest go to their nearest exit.</small></div>
+    <div class="row"><label for="inner">Interior door width</label><output id="inner_o"></output><input type="range" id="inner" min="0.8" max="1.7" step="0.01"><small>The single door from the club into the front vestibule was 0.91 m. The front double doors were 1.73 m.</small></div>
+    <div class="row"><label for="side">Bar, platform and kitchen doors</label><output id="side_o"></output><input type="range" id="side" min="0.8" max="1.8" step="0.01"><small>0.91 m each on the night.</small></div>
+    <div class="row"><label for="pre">Pre-movement, up to</label><output id="pre_o"></output><input type="range" id="pre" min="0" max="120" step="5"><small>Each person starts moving at a random time between <output id="pmin_o"></output> and this. The first patrons noticed the fire at about 24 s, and most began to leave at about 30 s.</small></div>
+    <div class="row"><label for="pmin">Pre-movement, at least</label><output id="pmin_o2"></output><input type="range" id="pmin" min="0" max="120" step="5"></div>
+    <div class="check"><input type="checkbox" id="kitchen"><label for="kitchen">Kitchen door open</label></div>
+    <div class="check"><input type="checkbox" id="swPlat"><label for="swPlat">Platform door swings in (as built)</label></div>
+    <div class="check"><input type="checkbox" id="swInt"><label for="swInt">Interior door swings in (what if)</label></div>
+    <small class="note" style="display:block;margin-top:2px">Every door at The Station swung out, the way people leave, except the inner of the two doors at the platform exit, which swung into the club and had a plain knob. A door that swings in has to be pulled back toward the crowd, so it opens only when no more than one person stands where its leaf swings.</small>
+    <div class="row" style="margin-top:6px"><label for="model">Movement model</label><span></span>
+      <select id="model" style="grid-column:1/-1"><option value="social">Crowd forces (people push and are pushed)</option><option value="sfpe">SFPE hydraulic (as Pathfinder's SFPE mode)</option></select></div>
+    <div class="row"><label for="seed">Random seed</label><input type="number" id="seed" min="1" max="999" step="1" style="width:6em"><small>Sets where people stand and when each one starts. Change it to rerun the night with people in different spots.</small></div>
+  </fieldset>
+</aside>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+<h2>Your runs</h2>
+<p class="note">Each finished run is added here. The bar is the time until everyone is out, and the red line marks 90 s. A seed range shows the fastest and slowest of five seeds.</p>
+<div id="results"><p class="note" id="noruns">No runs yet. Pick a scenario and press Run.</p></div>
+<div class="controls" style="margin-top:10px"><button id="clear">Clear the list</button></div>
+</div></section>
+
+<section class="band"><div class="wrap cols">
+<div>
+<h2>Questions to try</h2>
+<ol>
+<li>Run the NIST check and compare it with NIST's own egress models (188 s in Simulex and 202 s in buildingEXODUS, with 166 and 208 people still inside at 90 s). Where does this model agree, and where not? Look at how many people use each exit.</li>
+<li>Run scenarios 1 and 2. How much does it cost when 60% of the crowd heads for the front entrance, the way they came in?</li>
+<li>Scenario 3 widens only the interior door. How many more people are out by 90 s? What does that say about where the bottleneck was?</li>
+<li>Drop the crowd to the code limit of 420, then to 300. Does anyone still need more than 90 s?</li>
+<li>Set pre-movement to 0 to 0 and then 30 to 90. Which matters more here, the doors or how long people wait before they move?</li>
+<li>Run 5 seeds of one scenario. How far apart are the results? How many runs would you want before you trust a difference between two designs?</li>
+<li>Turn on "Platform door swings in" and run scenario 1 a few times with different seeds. Why does the door sometimes cost nothing and sometimes a minute or more? Then try the interior door swinging in. Compare the time until everyone is out with the number still inside at 90 s. Which of the two numbers matters for life safety, and why might they disagree?</li>
+<li>Switch to the SFPE hydraulic model and rerun the scenarios. Why is it slower, and which model would you use to argue for a code change?</li>
+</ol>
+</div>
+<div>
+<h2>The plan</h2>
+<p>NIST's plan of The Station (Figure 1-5 of the report, north is down). The simulator uses a simplified version with the same room sizes, exit widths and obstacles.</p>
+<img src="nist-plan.png" alt="NIST Figure 1-5, floor plan of The Station nightclub with the main bar room, sunroom, dance floor, platform and exits" width="850" height="840">
+</div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap cols">
+<div>
+<h2>Where the numbers come from</h2>
+<p>The floor plan, exit widths, occupant densities and timeline are from Grosshandler et al. (2005), <a href="https://nvlpubs.nist.gov/nistpubs/Legacy/NCSTAR/ncstar2v1.pdf">Report of the Technical Investigation of The Station Nightclub Fire</a>, NIST NCSTAR 2, Vol. 1. People start in three zones at NIST's densities of 2.17 people/m² on the dance floor and around the platform, 1.56 in the sunroom and 0.72 in the main bar room. Walking speeds are drawn from a normal distribution with mean 1.34 m/s and standard deviation 0.26, with none slower than 0.8 m/s.</p>
+<p>The front group is the share of people with the smallest extra walk to reach the front entrance. Everyone else takes the exit with the shortest walk. Nobody changes their mind on the way out, except at a door that swings in and stays shut.</p>
+<p>Door swings are from NIST's survey of the building (Sections 6.4.8 and 7.3.10 of the report). Every leaf swung in the direction of egress except the inner leaf at the platform exit, which swung into the club. That leaf had knob hardware, and two West Warwick fire inspections had flagged it. In the simulator a door that swings in starts shut. It opens after 1 s once no more than one person, the one pulling it, stands in the square its leaf sweeps, and its closer shuts it again after the doorway has been empty for 3 s. People within 5 m of a shut door give up on it after 10 to 30 s and head for their next nearest exit, and anyone nearby comes back to it when it opens. These times are judgment calls, since nobody has measured them. NIST concluded that the platform door's swing did not delay the evacuation on the night, because fire blocked that exit within about 85 s.</p>
+</div>
+<div>
+<h2>What the model leaves out</h2>
+<p>The crowd forces model is the one behind the stadium egress simulator, with the walls' push range set to 0.15 m so people fit through 0.8 m doors. Anyone stuck in place for 2 s gets a small random nudge, since the model has no jostling of its own, and without it a jam at the interior door could freeze for minutes. Doors that swing out are open the whole run and their panic hardware always works. A door that swings in is simply shut or open, with no crowd pressure on the leaf. There is no smoke, heat, toxic gas, crush or falling here, so treat the times as the best case. NIST's models sent more people out the front (about 213) and fewer through the platform door (about 182) than this plan does when everyone goes to the nearest exit.</p>
+<p class="note">Simplified plan, draft for AE 537 Building Forensics.</p>
+</div>
+</div></section>
+
+<script src="core.js"></script>
+<script src="station.js"></script>
+<script>
+{
+const S = window.StadiumSim, St = window.Station, OFF = St.OFF;
+const $ = id => document.getElementById(id);
+const PRESETS = [
+  { id: 'check', name: 'NIST check', sub: '420 people, no pre-movement, nearest exit', set: { N: 420, front: 0, inner: 0.91, side: 0.91, pmin: 0, pre: 0, kitchen: false, swPlat: false, swInt: false } },
+  { id: 's1', name: '1. Nearest exit', sub: 'everyone to their closest exit', set: { N: 440, front: 0, inner: 0.91, side: 0.91, pmin: 20, pre: 40, kitchen: false, swPlat: false, swInt: false } },
+  { id: 's2', name: '2. What happened', sub: '60% head for the front', set: { N: 440, front: 60, inner: 0.91, side: 0.91, pmin: 20, pre: 40, kitchen: false, swPlat: false, swInt: false } },
+  { id: 's3', name: '3. Wider interior door', sub: 'as 2, interior door 1.70 m', set: { N: 440, front: 60, inner: 1.7, side: 0.91, pmin: 20, pre: 40, kitchen: false, swPlat: false, swInt: false } }
+];
+$('presets').innerHTML = PRESETS.map(p => `<button id="p_${p.id}" aria-pressed="false" title="${p.sub}">${p.name}</button>`).join('');
+
+const ui = ['N', 'front', 'inner', 'side', 'pre', 'pmin', 'kitchen', 'swPlat', 'swInt', 'model', 'seed'];
+function readUI() {
+  let pmin = +$('pmin').value, pre = +$('pre').value;
+  if (pmin > pre) { pre = pmin; $('pre').value = pre; }
+  return { N: +$('N').value, frontShare: +$('front').value / 100, interiorDoor: +$('inner').value, sideDoor: +$('side').value,
+    preMin: pmin, preMax: pre, kitchenOpen: $('kitchen').checked,
+    platformSwingIn: $('swPlat').checked, interiorSwingIn: $('swInt').checked, model: $('model').value, seed: Math.max(1, +$('seed').value | 0) };
+}
+function writeUI(v) {
+  for (const k in v) { const e = $(k); if (!e) continue; if (e.type === 'checkbox') e.checked = v[k]; else e.value = v[k]; }
+  showUI();
+}
+function showUI() {
+  const s = readUI();
+  $('N_o').textContent = s.N; $('front_o').textContent = Math.round(s.frontShare * 100) + '%';
+  $('inner_o').textContent = s.interiorDoor.toFixed(2) + ' m'; $('side_o').textContent = s.sideDoor.toFixed(2) + ' m';
+  $('pre_o').textContent = s.preMax + ' s'; $('pmin_o').textContent = s.preMin + ' s'; $('pmin_o2').textContent = s.preMin + ' s';
+  const match = PRESETS.find(p => p.set.N === s.N && p.set.front === Math.round(s.frontShare * 100) && Math.abs(p.set.inner - s.interiorDoor) < 0.005 &&
+    Math.abs(p.set.side - s.sideDoor) < 0.005 && p.set.pmin === s.preMin && p.set.pre === s.preMax && p.set.kitchen === s.kitchenOpen &&
+    p.set.swPlat === s.platformSwingIn && p.set.swInt === s.interiorSwingIn);
+  PRESETS.forEach(p => $('p_' + p.id).setAttribute('aria-pressed', String(p === match)));
+  return match;
+}
+function label(s) {
+  showUI();
+  // the scenario's name stays when only the door swings differ (they show in the line below the name)
+  const p = PRESETS.find(p => p.set.N === s.N && p.set.front === Math.round(s.frontShare * 100) && Math.abs(p.set.inner - s.interiorDoor) < 0.005 &&
+    Math.abs(p.set.side - s.sideDoor) < 0.005 && p.set.pmin === s.preMin && p.set.pre === s.preMax && p.set.kitchen === s.kitchenOpen);
+  const base = p ? p.name : `${s.N} people, ${Math.round(s.frontShare * 100)}% front, doors ${s.interiorDoor.toFixed(2)}/${s.sideDoor.toFixed(2)} m`;
+  return { name: base + (s.model === 'sfpe' ? ' (SFPE)' : ''), sub: `pre-movement ${s.preMin}–${s.preMax} s${s.kitchenOpen ? ', kitchen open' : ''}${s.platformSwingIn ? ', platform door swings in' : ''}${s.interiorSwingIn ? ', interior door swings in' : ''}, seed ${s.seed}` };
+}
+
+// ---------- drawing ----------
+const plan = $('plan'), chart = $('chart'), pc = plan.getContext('2d'), cc = chart.getContext('2d');
+const X0 = -4.6, X1 = 28.4, Y0 = -2.6, Y1 = 15.2;
+let sim = null, bgImg = null, scale = 1, series = [], ghost = [];
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function colors() { const p = document.createElement('span'); document.body.appendChild(p); const out = {};
+  for (const n of ['bg', 'ink', 'mute', 'panel', 'floor', 'wall', 'obst', 'fire', 'go', 'slow', 'stop', 'wait', 'exit', 'line']) { p.style.color = `var(--${n})`; out[n] = getComputedStyle(p).color; }
+  p.remove(); return out; }
+let C = colors();
+const px = x => (x - X0) * scale, py = y => (Y1 - y) * scale;
+
+function drawBackground(V) {
+  const w = plan.clientWidth, h = w * (Y1 - Y0) / (X1 - X0), dpr = window.devicePixelRatio || 1;
+  plan.width = Math.round(w * dpr); plan.height = Math.round(h * dpr); plan.style.height = h + 'px';
+  scale = w / (X1 - X0);
+  const off = document.createElement('canvas'); off.width = plan.width; off.height = plan.height;
+  const g = off.getContext('2d'); g.scale(dpr, dpr);
+  g.fillStyle = C.panel; g.fillRect(0, 0, w, h);
+  const cs = V.cs, W = V.W, H = V.H, near = new Uint8Array(W * H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (V.base[j * W + i] !== 1)
+    for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) { const ii = i + a, jj = j + b; if (ii >= 0 && jj >= 0 && ii < W && jj < H) near[jj * W + ii] = 1; }
+  const obst = (x, y) => (x > 1.6 && x < 7.2 && y > 2.5 && y < 7.6) || (x > 20.5 && x < 24.2 && y > 7.1 && y < 12.5);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const b = V.base[j * W + i], x = i * cs - OFF, y = j * cs - OFF;
+    let col = null;
+    if (b === 0) col = C.floor; else if (b === 2) col = C.exit;
+    else if (obst(x + cs / 2, y + cs / 2) && x > -0.05 && x < 24.15) col = C.obst;
+    else if (near[j * W + i]) col = C.wall;
+    if (!col) continue;
+    g.fillStyle = col; g.fillRect(px(x) - 0.25, py(y + cs) - 0.25, cs * scale + 0.5, cs * scale + 0.5);
+  }
+  // fire origin, rear of the platform
+  g.fillStyle = C.fire; g.beginPath(); g.arc(px(23.5), py(9.8), Math.max(4, scale * 0.3), 0, 7); g.fill();
+  bgImg = off;
+}
+function roomLabels(V) {
+  const fs = Math.max(11, Math.min(15, scale * 0.5));
+  pc.font = `600 ${fs}px Archivo, sans-serif`; pc.textAlign = 'center'; pc.lineJoin = 'round'; pc.lineWidth = 4; pc.strokeStyle = C.floor;
+  const L = [['main bar room', 4.2, 0.9, C.mute], ['bar', 4.35, 6.3, C.ink], ['sunroom', 16, 2.1, C.mute], ['dance floor', 14.5, 9.5, C.mute], ['platform', 22.4, 11.3, C.ink], ['fire began', 22.4, 8.0, C.fire]];
+  if (V.gates.length > 3) L.push(['kitchen', 3.7, 8.6, C.mute]);
+  for (const [t, x, y, c] of L) { pc.strokeText(t, px(x), py(y)); pc.fillStyle = c; pc.fillText(t, px(x), py(y)); }
+  pc.save(); pc.translate(px(9.55), py(2.2)); pc.rotate(-Math.PI / 2); pc.strokeText('vestibule', 0, fs / 3); pc.fillStyle = C.mute; pc.fillText('vestibule', 0, fs / 3); pc.restore();
+}
+function exitLabels(V) {
+  const fs = Math.max(12, Math.min(15, scale * 0.6)); pc.font = `700 ${fs}px Archivo, sans-serif`; pc.fillStyle = C.ink;
+  const out = sim ? V.gates.map((g, k) => { let n = 0; for (let i = 0; i < sim.N; i++) if (sim.exitGate[i] === k) n++; return n; }) : V.gates.map(() => 0);
+  // outside the building, beside each exit: [x, y, align]
+  const pos = { front: [9.55, -2.25, 'center'], bar: [-1.7, 4.1, 'right'], platform: [28.2, 4.0, 'right'], kitchen: [-1.7, 8.8, 'right'] };
+  V.gates.forEach((g, k) => { const p = pos[g.label]; pc.textAlign = p[2];
+    pc.fillText(`${g.label} ${out[k]}`, px(p[0]), py(p[1]) + fs / 3); });
+  return out;
+}
+function draw() {
+  if (!sim) return;
+  const dpr = window.devicePixelRatio || 1;
+  pc.setTransform(1, 0, 0, 1, 0, 0); pc.clearRect(0, 0, plan.width, plan.height); pc.drawImage(bgImg, 0, 0);
+  pc.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const r = Math.max(2, 0.22 * scale), cols = [C.wait, C.go, C.slow, C.stop], buckets = [[], [], [], []];
+  for (let k = 0; k < sim.N; k++) {
+    const st = sim.status[k]; if (st === 2) continue;
+    let b = 0; if (st === 1) { const v = Math.hypot(sim.vx[k], sim.vy[k]); b = v > 0.8 ? 1 : v > 0.3 ? 2 : 3; }
+    buckets[b].push(k);
+  }
+  buckets.forEach((ks, b) => { pc.fillStyle = cols[b]; pc.beginPath();
+    for (const k of ks) { const x = px(sim.x[k] - OFF), y = py(sim.y[k] - OFF); pc.moveTo(x + r, y); pc.arc(x, y, r, 0, 7); } pc.fill(); });
+  // doors that swing in: the leaf across the doorway when shut, against the wall when open
+  pc.lineCap = 'round';
+  for (const d of sim.V.swing) {
+    const ex = d.open ? d.ox : d.cx, ey = d.open ? d.oy : d.cy;
+    // dashed quarter circle: the path of the leaf's free end, which shows the way the door swings
+    const aC = Math.atan2(py(d.cy) - py(d.hy), px(d.cx) - px(d.hx)), aO = Math.atan2(py(d.oy) - py(d.hy), px(d.ox) - px(d.hx));
+    let da = aO - aC; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+    pc.strokeStyle = C.mute; pc.lineWidth = 1; pc.setLineDash([3, 3]); pc.beginPath(); pc.arc(px(d.hx), py(d.hy), d.width * scale, aC, aC + da, da < 0); pc.stroke(); pc.setLineDash([]);
+    pc.strokeStyle = d.open ? C.ink : C.fire; pc.lineWidth = Math.max(3, scale * 0.12);
+    pc.beginPath(); pc.moveTo(px(d.hx), py(d.hy)); pc.lineTo(px(ex), py(ey)); pc.stroke();
+  }
+  roomLabels(sim.V); exitLabels(sim.V);
+  $('clock').textContent = Math.floor(sim.t) + ' s';
+  $('inside').textContent = sim.N - sim.exited;
+  $('at90').textContent = run.at90 == null ? '–' : run.at90;
+  drawChart();
+}
+function drawChart() {
+  const w = chart.clientWidth, h = chart.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (chart.width !== Math.round(w * dpr)) { chart.width = Math.round(w * dpr); chart.height = Math.round(h * dpr); }
+  cc.setTransform(dpr, 0, 0, dpr, 0, 0); cc.clearRect(0, 0, w, h);
+  const all = ghost.concat([series]); const tMax = Math.max(120, ...all.map(s => s.length ? s[s.length - 1][0] : 0));
+  const nMax = Math.max(sim ? sim.N : 440, ...ghost.map(s => s.length ? s[0][1] : 0));
+  const L = 40, B = 24, T = 8, R = 8, X = t => L + (w - L - R) * t / tMax, Y = n => T + (h - T - B) * (1 - n / nMax);
+  cc.strokeStyle = C.line; cc.lineWidth = 1; cc.fillStyle = C.mute; cc.font = '13px Archivo, sans-serif';
+  cc.textAlign = 'right'; for (const n of [0, Math.round(nMax / 2), nMax]) { cc.fillText(n, L - 6, Y(n) + 4); cc.beginPath(); cc.moveTo(L, Y(n)); cc.lineTo(w - R, Y(n)); cc.stroke(); }
+  cc.textAlign = 'center'; const step = tMax > 400 ? 100 : 60; for (let t = 0; t <= tMax; t += step) cc.fillText(t + ' s', X(t), h - 6);
+  cc.strokeStyle = C.fire; cc.lineWidth = 2; cc.beginPath(); cc.moveTo(X(90), T); cc.lineTo(X(90), h - B); cc.stroke();
+  cc.fillStyle = C.fire; cc.textAlign = 'left'; cc.fillText('90 s', X(90) + 4, T + 12);
+  const line = (s, col, wd) => { if (!s.length) return; cc.strokeStyle = col; cc.lineWidth = wd; cc.beginPath(); s.forEach(([t, n], i) => i ? cc.lineTo(X(t), Y(n)) : cc.moveTo(X(t), Y(n))); cc.stroke(); };
+  ghost.forEach(s => line(s, C.wait, 1.5));
+  line(series, C.ink, 2.5);
+  cc.fillStyle = C.mute; cc.textAlign = 'left'; cc.fillText('people still inside' + (ghost.length ? ' (grey lines are your earlier runs)' : ''), L + 6, h - B - 6);
+}
+
+// ---------- running ----------
+let run = {}, playing = false, raf = 0, last = 0, acc = 0;
+function fresh() {
+  stop();
+  const s = readUI();
+  try { sim = St.create(S, s); } catch (e) { $('busy').textContent = 'Could not set up this run: ' + e.message; sim = null; return; }
+  run = { s, at90: null, done: false, label: label(s) };
+  series = [[0, sim.N]];
+  drawBackground(sim.V); draw();
+  $('busy').textContent = '';
+  $('play').textContent = 'Run';
+}
+function advance(n) {
+  for (let i = 0; i < n && !sim.done(); i++) {
+    St.step(sim);
+    if (run.at90 == null && sim.t >= 90 - 1e-6) run.at90 = sim.N - sim.exited;
+    if (Math.abs(sim.t - Math.round(sim.t)) < 0.05) series.push([sim.t, sim.N - sim.exited]);
+  }
+  if (sim.done() && !run.done) finish();
+}
+function finish() {
+  run.done = true; if (run.at90 == null) run.at90 = sim.N - sim.exited;
+  const allOut = sim.exited === sim.N ? Math.max(...Array.from(sim.exitT)) : null;
+  const ex = sim.V.gates.map((g, k) => `${g.label} ${Array.from(sim.exitGate).filter(v => v === k).length}`).join(', ');
+  const shut = sim.V.swing.map(d => `${d.label} held shut ${Math.round(d.pinnedT)} s`).join(', ');
+  addResult({ ...run.label, allOut, at90: run.at90, n: sim.N, exits: ex + (shut ? '; ' + shut : ''), stuck: sim.N - sim.exited });
+  ghost.push(series.slice()); if (ghost.length > 6) ghost.shift();
+  stop(); $('play').textContent = 'Run again';
+}
+function loop(ts) {
+  if (!playing) return;
+  const sp = +$('speed').value;
+  if (sp === 0) { const t0 = performance.now(); while (performance.now() - t0 < 14 && !sim.done()) advance(5); }
+  else { acc += Math.min(0.25, (ts - last) / 1000) * sp; last = ts; const n = Math.floor(acc / 0.1); acc -= n * 0.1; advance(n); }
+  draw();
+  if (playing && !run.done) raf = requestAnimationFrame(loop);
+}
+function play() {
+  if (!sim || run.done) fresh();
+  if (!sim) return;
+  playing = true; last = performance.now(); acc = 0; $('play').textContent = 'Pause';
+  raf = requestAnimationFrame(loop);
+}
+function stop() { playing = false; cancelAnimationFrame(raf); if (sim && !run.done) $('play').textContent = 'Resume'; }
+
+// ---------- results ----------
+let results = [];
+try { results = JSON.parse(localStorage.getItem('station-runs') || '[]'); } catch (e) { results = []; }
+function addResult(r) { results.unshift(r); results = results.slice(0, 40); try { localStorage.setItem('station-runs', JSON.stringify(results)); } catch (e) {} showResults(); }
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function showResults() {
+  const box = $('results');
+  if (!results.length) { box.innerHTML = '<p class="note">No runs yet. Pick a scenario and press Run.</p>'; return; }
+  const tMax = Math.max(300, ...results.map(r => r.allOutMax || r.allOut || 0)) * 1.05, pct = t => (100 * t / tMax).toFixed(1) + '%';
+  box.innerHTML = results.map(r => {
+    const bar = r.allOutMax != null
+      ? `<div class="fill" style="width:${pct(r.allOutMin)};opacity:.35"></div><div class="range" style="left:${pct(r.allOutMin)};width:calc(${pct(r.allOutMax - r.allOutMin)} + 4px);opacity:1"></div>`
+      : r.allOut != null ? `<div class="fill" style="width:${pct(r.allOut)}"></div>` : '';
+    const time = r.allOutMax != null ? `everyone out in ${Math.round(r.allOutMin)} to ${Math.round(r.allOutMax)} s, ${r.at90Min} to ${r.at90Max} of ${r.n} still inside at 90 s`
+      : r.allOut != null ? `everyone out in ${Math.round(r.allOut)} s, ${r.at90} of ${r.n} still inside at 90 s, ${esc(r.exits)}` : `${r.stuck} never got out (stopped at 900 s)`;
+    return `<div class="res"><div class="nm">${esc(r.name)}<span>${esc(r.sub)}</span></div><div><div class="track">${bar}<div class="aset" style="left:${pct(90)}"></div></div></div><div class="nums">${time}</div></div>`;
+  }).join('');
+}
+async function runSeeds() {
+  stop();
+  const s = readUI(), lab = label(s), out = [];
+  $('seeds').disabled = true;
+  for (let i = 0; i < 5; i++) {
+    $('busy').textContent = `Running seed ${s.seed + i} (${i + 1} of 5)…`;
+    await new Promise(r => setTimeout(r, 20));
+    const m = St.create(S, { ...s, seed: s.seed + i }); let a90 = null;
+    while (!m.done()) { St.step(m); if (a90 == null && m.t >= 90 - 1e-6) a90 = m.N - m.exited; }
+    out.push({ all: m.exited === m.N ? Math.max(...Array.from(m.exitT)) : 900, a90 });
+  }
+  $('busy').textContent = ''; $('seeds').disabled = false;
+  const A = out.map(o => o.all), Q = out.map(o => o.a90);
+  addResult({ name: lab.name, sub: lab.sub.replace(/seed \d+$/, `seeds ${s.seed} to ${s.seed + 4}`), allOutMin: Math.min(...A), allOutMax: Math.max(...A), at90Min: Math.min(...Q), at90Max: Math.max(...Q), n: s.N });
+}
+
+// ---------- wiring ----------
+PRESETS.forEach(p => $('p_' + p.id).addEventListener('click', () => { writeUI(p.set); fresh(); }));
+for (const id of ui) $(id).addEventListener('input', () => { showUI(); fresh(); });
+$('play').addEventListener('click', () => playing ? stop() : play());
+$('reset').addEventListener('click', fresh);
+$('seeds').addEventListener('click', runSeeds);
+$('clear').addEventListener('click', () => { results = []; ghost = []; try { localStorage.removeItem('station-runs'); } catch (e) {} showResults(); draw(); });
+const ro = new ResizeObserver(() => { if (sim) { drawBackground(sim.V); draw(); } }); ro.observe(plan);
+new MutationObserver(() => { C = colors(); if (sim) { drawBackground(sim.V); draw(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { C = colors(); if (sim) { drawBackground(sim.V); draw(); } });
+
+const start = d => { writeUI(d && d.ui ? d.ui : { ...PRESETS[2].set, model: 'social', seed: 1 }); fresh(); showResults(); };
+window.claude?.hot?.snapshot(() => ({ ui: Object.fromEntries(ui.map(id => [id, $(id).type === 'checkbox' ? $(id).checked : $(id).value])) }));
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
