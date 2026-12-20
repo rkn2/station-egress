@@ -47,6 +47,7 @@ input[type=text]{font:inherit;font-size:16px;min-height:40px;padding:6px 8px;bor
     <button id="mRun" aria-pressed="false">2. Run it</button>
   </div>
   <canvas id="cv" aria-label="Floor plan drawing area"></canvas>
+  <div class="controls hidden" id="drafting" style="margin-top:8px"><button class="main" id="dFinish">Finish</button><button id="dUndo">Undo last corner</button><button id="dCancel">Cancel</button></div>
   <p class="hint" id="hint" aria-live="polite"></p>
   <div id="runbar" class="hidden">
     <div class="bar">
@@ -191,17 +192,19 @@ function fit() {
 const HINTS = {
   select: 'Click a wall, door, exit, obstacle or people area to select it. Drag empty space to move the view, and scroll to zoom.',
   scale: 'Click both ends of a dimension you know. You will be asked for its length in meters.',
-  wall: 'Click to place corners. Double click or press Enter to finish a wall, Esc to cancel. Hold Alt to draw at any angle.',
+  wall: 'Click or tap to place corners. To end a wall, double click, press Enter, tap the last corner again or press Finish. Hold Alt to draw at any angle.',
   door: 'Click both sides of an opening between rooms. It snaps onto the nearest wall.',
   exit: 'Click both sides of a door to the outside. It snaps onto the nearest wall.',
-  obst: 'Click the corners of something people can\'t walk through. Click the first corner or press Enter to close it.',
-  zone: 'Outline an area where people stand at the start. Click the first corner or press Enter to close it.'
+  obst: 'Click the corners of something people can\'t walk through. Click the first corner, press Enter or press Finish to close it.',
+  zone: 'Outline an area where people stand at the start. Click the first corner, press Enter or press Finish to close it.'
 };
 function setTool(t) { tool = t; draft = null; for (const b of document.querySelectorAll('#tools [data-tool]')) b.setAttribute('aria-pressed', String(b.dataset.tool === t)); $('hint').textContent = HINTS[t]; cv.classList.toggle('pan', t === 'select'); draw(); }
 
 // ---------- snapping ----------
+let lastPointer = 'mouse';
+cv.addEventListener('pointerdown', e => { lastPointer = e.pointerType; }, true);
 function snapPoint(p, from, free) {
-  const tol = 10 / view.z;
+  const tol = (lastPointer === 'touch' ? 20 : 10) / view.z;
   let best = null, bd = tol;
   const cand = [];
   for (const w of plan.walls) cand.push(w.a, w.b);
@@ -240,6 +243,7 @@ function hit(p) {
 // ---------- drawing (edit mode) ----------
 let bg = null;
 function draw() {
+  showDrafting();
   if (mode === 'run') { drawRun(); return; }
   const r = cv.getBoundingClientRect(); g.clearRect(0, 0, r.width, r.height);
   g.fillStyle = C.panel; g.fillRect(0, 0, r.width, r.height);
@@ -269,13 +273,14 @@ function draw() {
   // problems from the last check
   for (const p of problems) if (p.at) { g.strokeStyle = p.warn ? C.slow : C.fire; g.lineWidth = 3; g.beginPath(); g.arc(sx(p.at[0]), sy(p.at[1]), 16, 0, 7); g.stroke(); }
   // the shape being drawn
-  if (draft && mouse) {
-    const pts = draft.pts.concat([draft.cur || mouse]);
+  if (draft) {
+    const pts = mouse && lastPointer !== 'touch' ? draft.pts.concat([draft.cur || mouse]) : draft.pts.slice();
+    g.fillStyle = C.fire; for (const p of draft.pts) { g.beginPath(); g.arc(sx(p[0]), sy(p[1]), 4, 0, 7); g.fill(); }
     g.strokeStyle = C.fire; g.lineWidth = 2; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(sx(p[0]), sy(p[1])) : g.moveTo(sx(p[0]), sy(p[1]))); g.stroke();
     const a = pts[pts.length - 2], b = pts[pts.length - 1];
     if (a && b) label(Math.hypot(b[0] - a[0], b[1] - a[1]).toFixed(2) + ' m', sx(b[0]) + 14, sy(b[1]) - 10, C.fire, 'left');
   }
-  if (mouse && tool !== 'select') { const q = draft && draft.cur || mouse; g.fillStyle = C.fire; g.beginPath(); g.arc(sx(q[0]), sy(q[1]), 4, 0, 7); g.fill(); }
+  if (mouse && tool !== 'select' && lastPointer !== 'touch') { const q = draft && draft.cur || mouse; g.fillStyle = C.fire; g.beginPath(); g.arc(sx(q[0]), sy(q[1]), 4, 0, 7); g.fill(); }
   // scale bar
   const sb = [1, 2, 5, 10, 20, 50].find(m => m * view.z > 60) || 50;
   g.fillStyle = C.ink; g.fillRect(16, r.height - 22, sb * view.z, 4); label(sb + ' m', 16, r.height - 30, C.ink, 'left');
@@ -302,7 +307,8 @@ cv.addEventListener('pointerdown', e => {
     const from = draft && draft.pts.length ? draft.pts[draft.pts.length - 1] : null;
     const p = tool === 'scale' ? raw : snapPoint(raw, from, e.altKey);
     if (!draft) draft = { pts: [p] };
-    else if ((tool === 'obst' || tool === 'zone') && draft.pts.length > 2 && Math.hypot(p[0] - draft.pts[0][0], p[1] - draft.pts[0][1]) < 10 / view.z) { finish(); return; }
+    else if ((tool === 'obst' || tool === 'zone') && draft.pts.length > 2 && Math.hypot(p[0] - draft.pts[0][0], p[1] - draft.pts[0][1]) < (e.pointerType === 'touch' ? 24 : 10) / view.z) { finish(); return; }
+    else if (tool === 'wall' && e.pointerType === 'touch' && draft.pts.length > 1 && Math.hypot(p[0] - draft.pts[draft.pts.length - 1][0], p[1] - draft.pts[draft.pts.length - 1][1]) < 24 / view.z) { finish(); return; }
     else draft.pts.push(p);
     if (tool === 'scale' && draft.pts.length === 2) { finish(); return; }
   } else if (tool === 'door' || tool === 'exit') {
@@ -320,7 +326,7 @@ cv.addEventListener('pointermove', e => {
   draw();
 });
 cv.addEventListener('pointerup', () => { drag = null; });
-cv.addEventListener('pointerleave', () => { mouse = null; draw(); });
+cv.addEventListener('pointerleave', e => { if (e.pointerType === 'touch') return; mouse = null; draw(); });
 cv.addEventListener('dblclick', e => { if (draft && tool === 'wall') { draft.pts.pop(); finish(); } });
 cv.addEventListener('wheel', e => {
   e.preventDefault(); const r = cv.getBoundingClientRect(), X = e.clientX - r.left, Y = e.clientY - r.top, before = [px(X), py(Y)];
@@ -338,6 +344,10 @@ document.addEventListener('keydown', e => {
   if (k) setTool(k); if (e.key.toLowerCase() === 'f') fit();
 });
 
+function showDrafting() { $('drafting').classList.toggle('hidden', !(draft && mode === 'draw' && draft.pts.length && tool !== 'door' && tool !== 'exit' && tool !== 'scale')); }
+$('dFinish').addEventListener('click', () => finish());
+$('dCancel').addEventListener('click', () => { draft = null; draw(); });
+$('dUndo').addEventListener('click', () => { if (draft) { draft.pts.pop(); if (!draft.pts.length) draft = null; } draw(); });
 function finish() {
   const d = draft; draft = null; if (!d) return;
   const pts = d.pts;
