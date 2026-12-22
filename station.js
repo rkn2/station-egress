@@ -26,10 +26,11 @@
     seed: 1
   };
 
-  // The rear corridor and the exit at the end of it, a what-if (Ken Isman, Dec 2026: an exit by the rest rooms was
-  // boarded up years before the fire). NIST Figure 1-5 leaves about 6.1 m of building behind the main room's rear
-  // wall at y = 14.5, so the corridor runs back to the rear wall at y = 20.6. Where it sits across that wall, and its
-  // width, are assumptions and not from the report.
+  // The rear corridor and the exit at the end of it, a what-if. NIST NCSTAR 2 Vol. 1 Section 8.2.4 says an exit
+  // beside the lavatories at the back had been eliminated in earlier construction, and Section 7.3.10 puts the
+  // passage to the rest rooms at a 7.6 m dead end. Figure 1-5 leaves about 6.1 m of building behind the main room's
+  // rear wall at y = 14.5, so the corridor runs back to the rear wall at y = 20.6. Where it sits across that wall,
+  // and its width, are assumptions; the report doesn't dimension the old exit.
   const REAR = { x: 11.1, w: 1.8, back: 20.6, wall: 0.3 };
 
   // limits for plans from the editor (the grid stays at 0.1 m, so a big plan is slow)
