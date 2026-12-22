@@ -46,10 +46,11 @@
     <div class="row"><label for="N">People inside</label><output id="N_o"></output><input type="range" id="N" min="200" max="500" step="10"><small>News reports put 440 to 458 inside. The code limit was about 420.</small></div>
     <div class="row"><label for="front">Head for the front entrance</label><output id="front_o"></output><input type="range" id="front" min="0" max="100" step="5"><small>NIST found 56% to 66% tried the front, the way they came in. The rest go to their nearest exit.</small></div>
     <div class="row"><label for="inner">Interior door width</label><output id="inner_o"></output><input type="range" id="inner" min="0.8" max="1.7" step="0.01"><small>The single door from the club into the front vestibule was 0.91 m. The front double doors were 1.73 m.</small></div>
-    <div class="row"><label for="side">Bar, platform and kitchen doors</label><output id="side_o"></output><input type="range" id="side" min="0.8" max="1.8" step="0.01"><small>0.91 m each on the night.</small></div>
+    <div class="row"><label for="side">Bar, platform, kitchen and rear doors</label><output id="side_o"></output><input type="range" id="side" min="0.8" max="1.8" step="0.01"><small>0.91 m each on the night.</small></div>
     <div class="row"><label for="pre">Pre-movement, up to</label><output id="pre_o"></output><input type="range" id="pre" min="0" max="120" step="5"><small>Each person starts moving at a random time between <output id="pmin_o"></output> and this. The first patrons noticed the fire at about 24 s, and most began to leave at about 30 s.</small></div>
     <div class="row"><label for="pmin">Pre-movement, at least</label><output id="pmin_o2"></output><input type="range" id="pmin" min="0" max="120" step="5"></div>
     <div class="check"><input type="checkbox" id="kitchen"><label for="kitchen">Kitchen door open</label></div>
+    <div class="check"><input type="checkbox" id="rear"><label for="rear">Rear corridor exit open (what if)</label></div>
     <div class="check"><input type="checkbox" id="swPlat"><label for="swPlat">Platform door swings in (as built)</label></div>
     <div class="check"><input type="checkbox" id="swInt"><label for="swInt">Interior door swings in (what if)</label></div>
     <div class="check"><input type="checkbox" id="blkPlat"><label for="blkPlat">Fire blocks the platform exit at 30 s</label></div>
@@ -77,6 +78,7 @@
 <li>Run NIST 1, NIST 2* and NIST 2 and compare them with NIST's Table 6-2 on the lesson page. Where does this model agree with NIST's, and where not?</li>
 <li>Run scenarios 1, 2 and 3. How much does it cost when 60% of the crowd heads for the front entrance, and how much does widening the interior door buy back?</li>
 <li>Run 5 seeds of one scenario. How far apart are the results, and how many runs would you want before you trust a difference between two designs?</li>
+<li>Tick "Rear corridor exit open" and run scenarios 1 and 2 again. A fourth exit at the back of the main room is the change the codes ask for, so why does it buy far more in scenario 1 than in scenario 2?</li>
 </ol>
 </div>
 <div>
@@ -90,6 +92,7 @@
 <div>
 <h2>Where the numbers come from</h2>
 <p>The floor plan, exit widths, occupant densities and timeline are from Grosshandler et al. (2005), <a href="https://nvlpubs.nist.gov/nistpubs/Legacy/NCSTAR/ncstar2v1.pdf">Report of the Technical Investigation of The Station Nightclub Fire</a>, NIST NCSTAR 2, Vol. 1. People start in three zones at NIST's densities of 2.17 people/m² on the dance floor and around the platform, 1.56 in the sunroom and 0.72 in the main bar room. Walking speeds are drawn from a normal distribution with mean 1.34 m/s and standard deviation 0.26, with none slower than 0.8 m/s.</p>
+<p>The rear corridor exit is a what-if. The building as it stood on the night had three exits patrons could use, and Ken Isman raised the fourth, saying an exit at the end of the corridor by the rest rooms had been boarded up years before the fire. NIST's Figure 1-5 leaves about 6.1 m of building behind the main room's rear wall, which is where the corridor runs, but the report doesn't give the old exit, so its position across that wall and its width are assumptions. Treat the runs with it open as a test of what a fourth exit would buy, not as a reconstruction.</p>
 <p>The front group is the share of people with the smallest extra walk to reach the front entrance. Everyone else takes the exit with the shortest walk. Nobody changes their mind on the way out, except at a door that swings in and stays shut, or at an exit that closes.</p>
 <p>The three NIST presets copy the egress runs in Table 6-2 of the report, which used Simulex and buildingEXODUS with 420 people, no pre-movement and everyone going to the nearest exit. In NIST 2* fire makes the platform exit impassable at 30 s. NIST 2 also closes the front entrance at 90 s, when the crush in the vestibule stopped the flow, and counts everyone then in the vestibule as trapped. People learn that an exit has closed when they get within 15 m of it or from people near them who already know.</p>
 <p>Door swings are from NIST's survey of the building (Sections 6.4.8 and 7.3.10 of the report). Every leaf swung in the direction of egress except the inner leaf at the platform exit, which swung into the club. That leaf had knob hardware, and two West Warwick fire inspections had flagged it. In the simulator a door that swings in starts shut. It opens after 1 s once no more than one person, the one pulling it, stands in the square its leaf sweeps, and its closer shuts it again after the doorway has been empty for 3 s. People within 5 m of a shut door give up on it after 10 to 30 s and head for their next nearest exit, and anyone nearby comes back to it when it opens. These times are judgment calls, since nobody has measured them. NIST concluded that the platform door's swing did not delay the evacuation on the night, because fire blocked that exit within about 85 s.</p>
@@ -108,21 +111,22 @@
 const S = window.StadiumSim, St = window.Station, OFF = St.OFF;
 const $ = id => document.getElementById(id);
 const PRESETS = [
-  { id: 'check', name: 'NIST 1 (check)', sub: '420 people, no pre-movement, nearest exit, as NIST Table 6-2 scenario 1', set: { N: 420, front: 0, inner: 0.91, side: 0.91, pmin: 0, pre: 0, kitchen: false, swPlat: false, swInt: false, blkPlat: false, blkFront: false } },
-  { id: 'n2s', name: 'NIST 2*', sub: 'as NIST 1, fire blocks the platform exit at 30 s', set: { N: 420, front: 0, inner: 0.91, side: 0.91, pmin: 0, pre: 0, kitchen: false, swPlat: false, swInt: false, blkPlat: true, blkFront: false } },
-  { id: 'n2', name: 'NIST 2', sub: 'as NIST 2*, and the crush closes the front entrance at 90 s', set: { N: 420, front: 0, inner: 0.91, side: 0.91, pmin: 0, pre: 0, kitchen: false, swPlat: false, swInt: false, blkPlat: true, blkFront: true } },
-  { id: 's1', name: '1. Nearest exit', sub: 'everyone to their closest exit', set: { N: 440, front: 0, inner: 0.91, side: 0.91, pmin: 20, pre: 40, kitchen: false, swPlat: false, swInt: false, blkPlat: false, blkFront: false } },
-  { id: 's2', name: '2. What happened', sub: '60% head for the front', set: { N: 440, front: 60, inner: 0.91, side: 0.91, pmin: 20, pre: 40, kitchen: false, swPlat: false, swInt: false, blkPlat: false, blkFront: false } },
-  { id: 's3', name: '3. Wider interior door', sub: 'as 2, interior door 1.70 m', set: { N: 440, front: 60, inner: 1.7, side: 0.91, pmin: 20, pre: 40, kitchen: false, swPlat: false, swInt: false, blkPlat: false, blkFront: false } }
+  { id: 'check', name: 'NIST 1 (check)', sub: '420 people, no pre-movement, nearest exit, as NIST Table 6-2 scenario 1', set: { N: 420, front: 0, inner: 0.91, side: 0.91, pmin: 0, pre: 0, kitchen: false, rear: false, swPlat: false, swInt: false, blkPlat: false, blkFront: false } },
+  { id: 'n2s', name: 'NIST 2*', sub: 'as NIST 1, fire blocks the platform exit at 30 s', set: { N: 420, front: 0, inner: 0.91, side: 0.91, pmin: 0, pre: 0, kitchen: false, rear: false, swPlat: false, swInt: false, blkPlat: true, blkFront: false } },
+  { id: 'n2', name: 'NIST 2', sub: 'as NIST 2*, and the crush closes the front entrance at 90 s', set: { N: 420, front: 0, inner: 0.91, side: 0.91, pmin: 0, pre: 0, kitchen: false, rear: false, swPlat: false, swInt: false, blkPlat: true, blkFront: true } },
+  { id: 's1', name: '1. Nearest exit', sub: 'everyone to their closest exit', set: { N: 440, front: 0, inner: 0.91, side: 0.91, pmin: 20, pre: 40, kitchen: false, rear: false, swPlat: false, swInt: false, blkPlat: false, blkFront: false } },
+  { id: 's2', name: '2. What happened', sub: '60% head for the front', set: { N: 440, front: 60, inner: 0.91, side: 0.91, pmin: 20, pre: 40, kitchen: false, rear: false, swPlat: false, swInt: false, blkPlat: false, blkFront: false } },
+  { id: 's3', name: '3. Wider interior door', sub: 'as 2, interior door 1.70 m', set: { N: 440, front: 60, inner: 1.7, side: 0.91, pmin: 20, pre: 40, kitchen: false, rear: false, swPlat: false, swInt: false, blkPlat: false, blkFront: false } },
+  { id: 's4', name: '4. Rear exit open', sub: 'as 2, with an exit at the end of the rear corridor', set: { N: 440, front: 60, inner: 0.91, side: 0.91, pmin: 20, pre: 40, kitchen: false, rear: true, swPlat: false, swInt: false, blkPlat: false, blkFront: false } }
 ];
 $('presets').innerHTML = PRESETS.map(p => `<button id="p_${p.id}" aria-pressed="false" title="${p.sub}">${p.name}</button>`).join('');
 
-const ui = ['N', 'front', 'inner', 'side', 'pre', 'pmin', 'kitchen', 'swPlat', 'swInt', 'blkPlat', 'blkFront', 'model', 'seed'];
+const ui = ['N', 'front', 'inner', 'side', 'pre', 'pmin', 'kitchen', 'rear', 'swPlat', 'swInt', 'blkPlat', 'blkFront', 'model', 'seed'];
 function readUI() {
   let pmin = +$('pmin').value, pre = +$('pre').value;
   if (pmin > pre) { pre = pmin; $('pre').value = pre; }
   return { N: +$('N').value, frontShare: +$('front').value / 100, interiorDoor: +$('inner').value, sideDoor: +$('side').value,
-    preMin: pmin, preMax: pre, kitchenOpen: $('kitchen').checked,
+    preMin: pmin, preMax: pre, kitchenOpen: $('kitchen').checked, rearOpen: $('rear').checked,
     platformSwingIn: $('swPlat').checked, interiorSwingIn: $('swInt').checked,
     platformBlockT: $('blkPlat').checked ? 30 : null, frontBlockT: $('blkFront').checked ? 90 : null, model: $('model').value, seed: Math.max(1, +$('seed').value | 0) };
 }
@@ -136,7 +140,7 @@ function showUI() {
   $('inner_o').textContent = s.interiorDoor.toFixed(2) + ' m'; $('side_o').textContent = s.sideDoor.toFixed(2) + ' m';
   $('pre_o').textContent = s.preMax + ' s'; $('pmin_o').textContent = s.preMin + ' s'; $('pmin_o2').textContent = s.preMin + ' s';
   const match = PRESETS.find(p => p.set.N === s.N && p.set.front === Math.round(s.frontShare * 100) && Math.abs(p.set.inner - s.interiorDoor) < 0.005 &&
-    Math.abs(p.set.side - s.sideDoor) < 0.005 && p.set.pmin === s.preMin && p.set.pre === s.preMax && p.set.kitchen === s.kitchenOpen &&
+    Math.abs(p.set.side - s.sideDoor) < 0.005 && p.set.pmin === s.preMin && p.set.pre === s.preMax && p.set.kitchen === s.kitchenOpen && p.set.rear === s.rearOpen &&
     p.set.swPlat === s.platformSwingIn && p.set.swInt === s.interiorSwingIn && p.set.blkPlat === (s.platformBlockT != null) && p.set.blkFront === (s.frontBlockT != null));
   PRESETS.forEach(p => $('p_' + p.id).setAttribute('aria-pressed', String(p === match)));
   return match;
@@ -145,15 +149,16 @@ function label(s) {
   showUI();
   // the scenario's name stays when only the door swings differ (they show in the line below the name)
   const p = PRESETS.find(p => p.set.N === s.N && p.set.front === Math.round(s.frontShare * 100) && Math.abs(p.set.inner - s.interiorDoor) < 0.005 &&
-    Math.abs(p.set.side - s.sideDoor) < 0.005 && p.set.pmin === s.preMin && p.set.pre === s.preMax && p.set.kitchen === s.kitchenOpen &&
+    Math.abs(p.set.side - s.sideDoor) < 0.005 && p.set.pmin === s.preMin && p.set.pre === s.preMax && p.set.kitchen === s.kitchenOpen && p.set.rear === s.rearOpen &&
     p.set.blkPlat === (s.platformBlockT != null) && p.set.blkFront === (s.frontBlockT != null));
   const base = p ? p.name : `${s.N} people, ${Math.round(s.frontShare * 100)}% front, doors ${s.interiorDoor.toFixed(2)}/${s.sideDoor.toFixed(2)} m`;
-  return { name: base + (s.model === 'sfpe' ? ' (SFPE)' : ''), sub: `pre-movement ${s.preMin}–${s.preMax} s${s.kitchenOpen ? ', kitchen open' : ''}${s.platformSwingIn ? ', platform door swings in' : ''}${s.interiorSwingIn ? ', interior door swings in' : ''}${s.platformBlockT != null && !(p && p.set.blkPlat) ? ', platform blocked at 30 s' : ''}${s.frontBlockT != null && !(p && p.set.blkFront) ? ', front closed at 90 s' : ''}, seed ${s.seed}` };
+  return { name: base + (s.model === 'sfpe' ? ' (SFPE)' : ''), sub: `pre-movement ${s.preMin}–${s.preMax} s${s.kitchenOpen ? ', kitchen open' : ''}${s.rearOpen ? ', rear exit open' : ''}${s.platformSwingIn ? ', platform door swings in' : ''}${s.interiorSwingIn ? ', interior door swings in' : ''}${s.platformBlockT != null && !(p && p.set.blkPlat) ? ', platform blocked at 30 s' : ''}${s.frontBlockT != null && !(p && p.set.blkFront) ? ', front closed at 90 s' : ''}, seed ${s.seed}` };
 }
 
 // ---------- drawing ----------
 const plan = $('plan'), chart = $('chart'), pc = plan.getContext('2d'), cc = chart.getContext('2d');
-const X0 = -4.6, X1 = 28.4, Y0 = -2.6, Y1 = 15.2;
+const X0 = -4.6, X1 = 28.4, Y0 = -2.6;
+let Y1 = 15.2;   // the top of the view; the rear corridor runs past it, so it moves back when that exit is open
 let sim = null, bgImg = null, scale = 1, series = [], ghost = [];
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 function colors() { const p = document.createElement('span'); document.body.appendChild(p); const out = {};
@@ -163,6 +168,7 @@ let C = colors();
 const px = x => (x - X0) * scale, py = y => (Y1 - y) * scale;
 
 function drawBackground(V) {
+  Y1 = V.plan && V.plan.rearOpen ? 23.4 : 15.2;
   const w = plan.clientWidth, h = w * (Y1 - Y0) / (X1 - X0), dpr = window.devicePixelRatio || 1;
   plan.width = Math.round(w * dpr); plan.height = Math.round(h * dpr); plan.style.height = h + 'px';
   scale = w / (X1 - X0);
@@ -190,7 +196,8 @@ function roomLabels(V) {
   const fs = Math.max(11, Math.min(15, scale * 0.5));
   pc.font = `600 ${fs}px Archivo, sans-serif`; pc.textAlign = 'center'; pc.lineJoin = 'round'; pc.lineWidth = 4; pc.strokeStyle = C.floor;
   const L = [['main bar room', 4.2, 0.9, C.mute], ['bar', 4.35, 6.3, C.ink], ['sunroom', 16, 2.1, C.mute], ['dance floor', 14.5, 9.5, C.mute], ['platform', 22.4, 11.3, C.ink], ['fire began', 22.4, 8.0, C.fire]];
-  if (V.gates.length > 3) L.push(['kitchen', 3.7, 8.6, C.mute]);
+  if (V.gates.some(g => g.label === 'kitchen')) L.push(['kitchen', 3.7, 8.6, C.mute]);
+  if (V.plan && V.plan.rearOpen) L.push(['rear corridor', 12.0, 18.0, C.mute]);
   for (const [t, x, y, c] of L) { pc.strokeText(t, px(x), py(y)); pc.fillStyle = c; pc.fillText(t, px(x), py(y)); }
   pc.save(); pc.translate(px(9.55), py(2.2)); pc.rotate(-Math.PI / 2); pc.strokeText('vestibule', 0, fs / 3); pc.fillStyle = C.mute; pc.fillText('vestibule', 0, fs / 3); pc.restore();
 }
@@ -198,7 +205,7 @@ function exitLabels(V) {
   const fs = Math.max(12, Math.min(15, scale * 0.6)); pc.font = `700 ${fs}px Archivo, sans-serif`; pc.fillStyle = C.ink;
   const out = sim ? V.gates.map((g, k) => { let n = 0; for (let i = 0; i < sim.N; i++) if (sim.exitGate[i] === k) n++; return n; }) : V.gates.map(() => 0);
   // outside the building, beside each exit: [x, y, align]
-  const pos = { front: [9.55, -2.25, 'center'], bar: [-1.7, 4.1, 'right'], platform: [28.2, 4.0, 'right'], kitchen: [-1.7, 8.8, 'right'] };
+  const pos = { front: [9.55, -2.25, 'center'], bar: [-1.7, 4.1, 'right'], platform: [28.2, 4.0, 'right'], kitchen: [-1.7, 8.8, 'right'], rear: [12.0, 22.8, 'center'] };
   V.gates.forEach((g, k) => { const p = pos[g.label]; pc.textAlign = p[2];
     pc.fillText(`${g.label} ${out[k]}`, px(p[0]), py(p[1]) + fs / 3); });
   return out;

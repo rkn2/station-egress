@@ -1,6 +1,6 @@
 const S = require('../core.js'), St = require('../station.js');
 const base = { check: { N: 420, frontShare: 0, preMin: 0, preMax: 0 }, s1: { frontShare: 0 }, s2: {}, s3: { interiorDoor: 1.7 } };
-const odd = { allFront: { frontShare: 1 }, n500: { N: 500 }, narrow: { sideDoor: 0.8, interiorDoor: 0.8 }, kitchenNear: { kitchenOpen: true, frontShare: 0 }, wideAll: { sideDoor: 1.8, interiorDoor: 1.7 }, wide: { sideDoor: 1.5 }, kitchen: { kitchenOpen: true }, noPre: { preMin: 0, preMax: 0 }, longPre: { preMin: 0, preMax: 120 }, n200: { N: 200 } };
+const odd = { allFront: { frontShare: 1 }, n500: { N: 500 }, narrow: { sideDoor: 0.8, interiorDoor: 0.8 }, kitchenNear: { kitchenOpen: true, frontShare: 0 }, wideAll: { sideDoor: 1.8, interiorDoor: 1.7 }, wide: { sideDoor: 1.5 }, kitchen: { kitchenOpen: true }, rearNear: { rearOpen: true, frontShare: 0 }, rear: { rearOpen: true }, rearKit: { rearOpen: true, kitchenOpen: true }, noPre: { preMin: 0, preMax: 0 }, longPre: { preMin: 0, preMax: 120 }, n200: { N: 200 } };
 const out = {};
 for (const model of ['social', 'sfpe']) for (const [name, p] of Object.entries(Object.assign({}, base, odd))) {
   const seeds = name in base ? [1, 2, 3, 4, 5] : [1, 2, 3];

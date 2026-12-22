@@ -19,11 +19,18 @@
     model: 'social',            // 'social' (each person pushes and is pushed) or 'sfpe' (SFPE hydraulic model, as Pathfinder's SFPE mode)
     platformSwingIn: false,     // NIST: the platform exit had a second, inner leaf that swung into the club (as built)
     interiorSwingIn: false,     // what if the interior front door had swung into the club (NIST: it swung outward)
+    rearOpen: false,            // what if: the exit at the end of the rear corridor by the rest rooms was still usable
     platformBlockT: null,       // s, fire closes the platform exit (NIST Table 6-2 scenarios 2 and 2*: 30 s)
     frontBlockT: null,          // s, the crush closes the front entrance and traps the vestibule (NIST scenario 2: 90 s)
     aset: 90,                   // s, NIST: "most occupants likely would have had less than 90 seconds"
     seed: 1
   };
+
+  // The rear corridor and the exit at the end of it, a what-if (Ken Isman, Dec 2026: an exit by the rest rooms was
+  // boarded up years before the fire). NIST Figure 1-5 leaves about 6.1 m of building behind the main room's rear
+  // wall at y = 14.5, so the corridor runs back to the rear wall at y = 20.6. Where it sits across that wall, and its
+  // width, are assumptions and not from the report.
+  const REAR = { x: 11.1, w: 1.8, back: 20.6, wall: 0.3 };
 
   // limits for plans from the editor (the grid stays at 0.1 m, so a big plan is slow)
   const LIMITS = { size: 80, people: 1500, exits: 12, minDoor: 0.8, wallMin: 0.2, exitDepth: 1.15 };
@@ -51,7 +58,8 @@
   function stationPlan(s) {
     const iw = Math.min(s.interiorDoor, 1.7), sw = s.sideDoor;
     const P = {
-      name: 'The Station', grid: { x0: -OFF, y0: -OFF, w: 27.5, h: 17.5 }, rooms: 4,
+      name: 'The Station', rearOpen: !!s.rearOpen, rooms: 5,
+      grid: { x0: -OFF, y0: -OFF, w: 27.5, h: s.rearOpen ? 24.0 : 17.5 },
       floors: [
         { rect: [0, 0, 8.5, 7.6], room: 0 },        // main bar room, 8.5 x 7.6 m
         { rect: [8.7, 0, 10.4, 4.4], room: 1 },     // vestibule behind the front double doors
@@ -80,6 +88,15 @@
       P.floors.push({ rect: [0, 7.8, 7.4, 9.6], room: 3 }, { rect: [7.4, 8.4, 8.5, 8.4 + sw], room: 3 });
       P.doors.push({ rect: [-0.3, 8.3, 0, 8.3 + sw], width: sw, label: 'kitchen door' });
       P.exits.push({ rect: [-1.45, 8.3, -0.3, 8.3 + sw], label: 'kitchen', width: sw });
+    }
+    // The rear corridor: a door out of the main room, the corridor itself, and a door to the outside at the far end.
+    // It goes in last so the front stays gate 0 and the platform gate 2, which step() closes by index.
+    if (s.rearOpen) {
+      const rx = REAR.x + (REAR.w - sw) / 2, back = REAR.back, out = back + REAR.wall;
+      P.floors.push({ rect: [REAR.x, 14.8, REAR.x + REAR.w, back], room: 4 });
+      P.doors.push({ rect: [rx, 14.5, rx + sw, 14.8], width: sw, label: 'rear corridor door' },
+        { rect: [rx, back, rx + sw, out], width: sw, label: 'rear exit door' });
+      P.exits.push({ rect: [rx, out, rx + sw, out + LIMITS.exitDepth], label: 'rear', width: sw });
     }
     // A leaf that swings into the club sweeps a square as wide as the door on the club side: hinge h, along the
     // closed leaf u, into the club n

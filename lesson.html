@@ -36,7 +36,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <main class="band" style="padding-top:8px"><div class="wrap lesson">
 
 <div class="box">
-<p><b>Before class.</b> Read the executive summary of the NIST report, pages xvii to xxiv of <a href="https://nvlpubs.nist.gov/nistpubs/Legacy/NCSTAR/ncstar2v1.pdf">NIST NCSTAR 2, Vol. 1</a> (Grosshandler et al. 2005). Bring a laptop with a current browser. The simulator and the floor plan editor run in the browser, with nothing to install.</p>
+<p><b>Before class.</b> Read the executive summary of the NIST report, pages xvii to xxiv of <a href="https://nvlpubs.nist.gov/nistpubs/Legacy/NCSTAR/ncstar2v1.pdf">NIST NCSTAR 2, Vol. 1</a> (Grosshandler et al. 2005). Read sections 16.2 and 16.5 of the chapter on people movement posted on Canvas, which give ASET and RSET, effective width and the hydraulic method you'll use in part 2. Bring a laptop with a current browser. The simulator and the floor plan editor run in the browser, with nothing to install.</p>
 <p><b>By the end of class</b> you should be able to work out the code egress capacity and a hydraulic flow time for a building by hand. You should also be able to explain what an egress model assumes and where it parts from what people do in a fire, and to argue for or against a design change with runs over several seeds.</p>
 </div>
 
@@ -45,11 +45,11 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <thead><tr><th>Time</th><th>Part</th><th>What we do</th></tr></thead>
 <tbody>
 <tr><td>1:25</td><td>1. Recap of Monday</td><td>The Station case from Ken Isman's talk, the timeline and the 90 s limit</td></tr>
-<tr><td>1:30</td><td>2. Hands-on</td><td>Code capacity and a hydraulic flow time by hand</td></tr>
-<tr><td>1:55</td><td>3. How egress models work</td><td>Hydraulic and agent models, and what this simulator assumes</td></tr>
-<tr><td>2:05</td><td>4. Hands-on</td><td>The simulator against NIST's runs, scenarios, seeds and door swing</td></tr>
-<tr><td>2:35</td><td>5. Design choices</td><td>What the codes required, what changed after the fire, and what didn't</td></tr>
-<tr><td>2:45</td><td>6. Hands-on</td><td>Test a design change in the floor plan editor</td></tr>
+<tr><td>1:30</td><td>2. Hands-on</td><td>Code capacity, the 50% rule and a hydraulic travel time by hand</td></tr>
+<tr><td>2:00</td><td>3. How egress models work</td><td>Hydraulic and agent models, and what this simulator assumes</td></tr>
+<tr><td>2:10</td><td>4. Hands-on</td><td>The simulator against NIST's runs, scenarios, seeds and door swing</td></tr>
+<tr><td>2:40</td><td>5. Design choices</td><td>What the codes required, what changed after the fire, and what didn't</td></tr>
+<tr><td>2:50</td><td>6. Hands-on</td><td>Test a design change in the floor plan editor</td></tr>
 <tr><td>3:10</td><td>Wrap-up</td><td>What you'd put in the memo</td></tr>
 </tbody></table></div>
 
@@ -86,7 +86,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 </section>
 
 <section class="part hands" id="p2">
-<span class="tag">Hands-on · 25 min</span>
+<span class="tag">Hands-on · 30 min</span>
 <h2>2. The exits by hand</h2>
 <p>Work in pairs. You'll need the plan on the <a href="index.html">simulator page</a> and these numbers from Table 7-6 of the report.</p>
 
@@ -106,15 +106,38 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 </tbody></table></div>
 <p>Compare your total with the 440 to 458 people reported inside. Which element limits each exit? The simulator models doors only, with no stairs. Which of its exits does that make look better than they were?</p>
 
-<h3>b. Hydraulic flow time</h3>
-<p>Code capacity counts people. It doesn't say how long they take. The hydraulic method in the SFPE Handbook gives a time. Subtract a boundary layer of 150 mm from each side of a door to get its effective width, and take a maximum specific flow of 1.3 people per second per meter of effective width. The flow time for a group is the number of people divided by the flow.</p>
+<h3>b. Losing an exit, and the main entrance</h3>
+<p>Capacity on its own says nothing about what happens when a fire starts next to an exit, so the codes add two more tests. One is that if any single exit is lost, the exits left have to carry at least half the occupant load. The other is that in an assembly occupancy the main entrance has to be able to serve half the occupant load on its own, because that is the way most people leave. Use the exit capacities you worked out in part a and take the occupant load as the egress-limited figure from the same table.</p>
 <div class="wide"><table>
-<thead><tr><th>Case</th><th class="n">People at the interior door</th><th class="n">Effective width</th><th class="n">Flow, people/s</th><th class="n">Flow time</th></tr></thead>
+<thead><tr><th>Test</th><th class="n">Capacity available</th><th class="n">Capacity needed</th><th>Pass?</th></tr></thead>
 <tbody>
-<tr><td>60% of 440 head for the front</td><td class="n">264</td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td></tr>
-<tr><td>Interior door widened to 1.73 m, like the double doors</td><td class="n">264</td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td></tr>
+<tr><td>Largest exit lost (fire beside it)</td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td><span class="blank"></span></td></tr>
+<tr><td>Main entrance serving half the occupant load</td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td><span class="blank"></span></td></tr>
 </tbody></table></div>
-<p>Add about 30 s of pre-movement, since most people started moving around the time the band stopped. How does your time compare with the 90 s NIST gives for tenable conditions? Keep these numbers. In part 4 you'll check them against the simulator's SFPE mode and its crowd model.</p>
+<p>One of these two is close and the other is not. Which exit counts as the largest depends on whether you take the front entrance at its double doors or at the 0.91 m interior door behind them, so do it both ways and say which reading you would defend. Hold on to the answer for part 5, where NIST's Recommendation 5 asks for both of these to be tightened.</p>
+
+<h3>c. Hydraulic travel time</h3>
+<p>Code capacity counts people. It doesn't say how long they take. The hydraulic method in the SFPE Handbook gives a time, in five steps. Find the controlling component, which is the element with the smallest flow, then add the time for the first person to reach it, the time for everyone to pass through it, and the time for the last person to get from it to safety.</p>
+<p>Effective width is the clear width less a boundary layer on each side, 150 mm at a door or a stair wall and 90 mm at a handrail. Maximum specific flow is 1.31 people per second per meter of effective width at a door or on the level, and 1.01 on a 7/11 stair. Flow is the maximum specific flow times the effective width, and walking speed in a crowd at the density that fills an exit is <i>S</i> = <i>k</i>(1 &minus; 0.266<i>D</i>) with <i>D</i> = 1.88 people per square meter, which gives 1.0 m/s on the level and 0.54 m/s on a 7/11 stair. The chapter on Canvas works through two full examples.</p>
+<p>Do the front path first, for the 60% of 440 who headed that way, then one side exit for the people nearest to it. The report doesn't give the riser and tread of the four steps at each exit, so assume a 7/11 stair and say so.</p>
+<div class="wide"><table>
+<thead><tr><th>Path</th><th>Element</th><th class="n">Effective width</th><th class="n">Flow, people/s</th><th>Controlling?</th></tr></thead>
+<tbody>
+<tr><td rowspan="3">Front, 264 people</td><td>Front double doors, 1,727 mm</td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td><span class="blank"></span></td></tr>
+<tr><td>Interior door, 914 mm</td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td><span class="blank"></span></td></tr>
+<tr><td>Stairs, 2,438 mm</td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td><span class="blank"></span></td></tr>
+<tr><td rowspan="2">Platform, your own count</td><td>Side door, 914 mm</td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td><span class="blank"></span></td></tr>
+<tr><td>Stairs, 914 mm</td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td><span class="blank"></span></td></tr>
+</tbody></table></div>
+<p>Now the three times. Scale the walking distances off the plan on the <a href="index.html">simulator page</a>.</p>
+<div class="wide"><table>
+<thead><tr><th>Path</th><th class="n">First person to the controlling component, <i>t</i><sub>fp</sub></th><th class="n">Everyone through it, <i>t</i><sub>cc</sub></th><th class="n">Last person out, <i>t</i><sub>s</sub></th><th class="n">Travel time <i>t</i><sub>M</sub></th></tr></thead>
+<tbody>
+<tr><td>Front, as built</td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td></tr>
+<tr><td>Front, interior door widened to 1.73 m</td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td></tr>
+<tr><td>Platform</td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td><td class="n"><span class="blank"></span></td></tr>
+</tbody></table></div>
+<p>Travel time is only one piece of RSET. Add the roughly 30 s of detection, notification and pre-movement that the timeline gives, since most people started moving around the time the band stopped, and compare the total with the 90 s NIST gives for tenable conditions. Widening the interior door moves one of these three numbers and leaves the other two alone, which is worth noticing before you argue for it. Keep all of this. In part 4 you'll check it against the simulator's SFPE mode and its crowd model.</p>
 </section>
 
 <section class="part" id="p3">
@@ -150,7 +173,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <h3>b. What happened, and what would have helped</h3>
 <ol>
 <li>Run scenarios 1 and 2. Scenario 2 sends 60% of the crowd to the front entrance and adds 20 to 40 s of pre-movement. How much does that cost in the time until everyone is out, and in the number still inside at 90 s?</li>
-<li>Run scenario 3, which widens the interior door to 1.70 m. How many more people are out by 90 s? Compare with your hand calculation from part 2b.</li>
+<li>Run scenario 3, which widens the interior door to 1.70 m. How many more people are out by 90 s? Compare with your hand calculation from part 2c.</li>
+<li>Run scenario 4, which opens an exit at the end of the rear corridor, the fourth exit the building didn't have. Then tick that same box on the NIST 1 preset, where everyone goes to their nearest exit, and run that too. A fourth exit buys far more when people take the nearest way out than when 60% of them head for the front, which is the one thing an exit capacity table can't tell you. Which of the two answers would you put in front of a code committee, and which in front of the club's staff?</li>
 <li>Switch the model to SFPE hydraulic and rerun scenario 2. Is it closer to your hand calculation or to the crowd model? Why might the two models disagree at a single narrow door?</li>
 <li>Drop the crowd to the code limit of 420, then to 300. Does anyone still need more than 90 s?</li>
 </ol>
@@ -176,11 +200,12 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 
 <h3>NIST's egress recommendations</h3>
 <p>Recommendation 5 asks the model codes to raise the factor of safety for nightclub occupancy. It proposes 90 s as the maximum permitted evacuation time for nightclubs similar to or smaller than The Station (5a), sizing exits on the assumption that one of them, including the main entrance, can't be used (5b), and making a single clear main entrance able to take two-thirds of the occupant load (5c). It also asks for staff training and evacuation plans where a club can't be emptied in 90 s, and for better ways to find exits once smoke hides the signs.</p>
+<p>Go back to your two code checks from part 2b. Recommendation 5b is the first one with no exceptions, and 5c is the second one raised from a half to two-thirds. Your numbers say how much each change would have cost at The Station.</p>
 <p>Notice the gap between the two lists. NIST recommended a bigger main entrance, and the ICC turned down the same change because nobody had shown the evidence for it. Evidence of that kind is what a forensic engineer with a model and a plan can produce, and it is what your memo is for.</p>
 </section>
 
 <section class="part hands" id="p6">
-<span class="tag">Hands-on · 25 min</span>
+<span class="tag">Hands-on · 20 min</span>
 <h2>6. Test a design change</h2>
 <p>Open the <a href="editor.html">floor plan editor</a> and pick one of these.</p>
 <ol>
